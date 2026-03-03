@@ -1,0 +1,506 @@
+{
+    "info": {
+        "_postman_id": "77494f6c-8515-4682-9f37-9759495c2026",
+        "name": "Hospital2026 Heavy Test Collection",
+        "description": "Collection for heavy data seeding and performance testing.\n\n### How to use for Heavy Test:\n1. Update the `baseUrl` in environment or collection variables (default: `http://localhost:3000`).\n2. Run the `Authentication` folder first to get an `adminToken`.\n3. To generate bulk data:\n   - Use the **Postman Collection Runner**.\n   - Select the specific request (e.g., `Generate Patients`).\n   - Set **Iterations** to the desired number (e.g., 100 for Clinics, 500 for Doctors, 10000 for Patients).\n   - Run the collection.",
+        "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+    },
+    "item": [
+        {
+            "name": "Authentication",
+            "item": [
+                {
+                    "name": "Register Admin",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "exec": [
+                                    "pm.test(\"Status code is 201\", function () {",
+                                    "    pm.response.to.have.status(201);",
+                                    "});"
+                                ],
+                                "type": "text/javascript"
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "POST",
+                        "header": [],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"username\": \"admin_test\",\n    \"password\": \"admin123\",\n    \"role\": \"ADMINISTRATOR\"\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        },
+                        "url": {
+                            "raw": "{{baseUrl}}/auth/signup",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "auth",
+                                "signup"
+                            ]
+                        }
+                    },
+                    "response": []
+                },
+                {
+                    "name": "Login Admin",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "exec": [
+                                    "var jsonData = pm.response.json();",
+                                    "if (jsonData.token) {",
+                                    "    pm.environment.set(\"adminToken\", jsonData.token);",
+                                    "}",
+                                    "",
+                                    "pm.test(\"Status code is 200\", function () {",
+                                    "    pm.response.to.have.status(200);",
+                                    "});"
+                                ],
+                                "type": "text/javascript"
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "POST",
+                        "header": [],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"username\": \"admin_test\",\n    \"password\": \"admin123\"\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        },
+                        "url": {
+                            "raw": "{{baseUrl}}/auth/login",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "auth",
+                                "login"
+                            ]
+                        }
+                    },
+                    "response": []
+                }
+            ]
+        },
+        {
+            "name": "Heavy Data Generation",
+            "item": [
+                {
+                    "name": "Generate 100 Clinics",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "exec": [
+                                    "pm.test(\"Status code is 201\", function () {",
+                                    "    pm.response.to.have.status(201);",
+                                    "});",
+                                    "",
+                                    "// Store the last created clinic ID for doctor generation if needed",
+                                    "var jsonData = pm.response.json();",
+                                    "if (jsonData.id) {",
+                                    "    let clinics = pm.environment.get(\"clinicIds\") ? JSON.parse(pm.environment.get(\"clinicIds\")) : [];",
+                                    "    clinics.push(jsonData.id);",
+                                    "    pm.environment.set(\"clinicIds\", JSON.stringify(clinics));",
+                                    "}"
+                                ],
+                                "type": "text/javascript"
+                            }
+                        }
+                    ],
+                    "request": {
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{adminToken}}",
+                                    "type": "string"
+                                }
+                            ]
+                        },
+                        "method": "POST",
+                        "header": [],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"name\": \"Clinic {{$randomInt}} - {{$randomCompanyName}}\",\n    \"maxBookingsPerDay\": 50\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        },
+                        "url": {
+                            "raw": "{{baseUrl}}/admin/clinics",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "admin",
+                                "clinics"
+                            ]
+                        },
+                        "description": "Run this with 100 iterations in the Runner."
+                    },
+                    "response": []
+                },
+                {
+                    "name": "Generate 500 Doctors",
+                    "event": [
+                        {
+                            "listen": "prerequest",
+                            "script": {
+                                "exec": [
+                                    "let clinics = pm.environment.get(\"clinicIds\") ? JSON.parse(pm.environment.get(\"clinicIds\")) : [1, 2, 3, 4, 5, 6];",
+                                    "let randomClinicId = clinics[Math.floor(Math.random() * clinics.length)];",
+                                    "pm.variables.set(\"selectedClinicId\", randomClinicId);"
+                                ],
+                                "type": "text/javascript"
+                            }
+                        },
+                        {
+                            "listen": "test",
+                            "script": {
+                                "exec": [
+                                    "pm.test(\"Status code is 201\", function () {",
+                                    "    pm.response.to.have.status(201);",
+                                    "});",
+                                    "",
+                                    "var jsonData = pm.response.json();",
+                                    "if (jsonData.id) {",
+                                    "    let doctors = pm.environment.get(\"doctorIds\") ? JSON.parse(pm.environment.get(\"doctorIds\")) : [];",
+                                    "    doctors.push(jsonData.id);",
+                                    "    pm.environment.set(\"doctorIds\", JSON.stringify(doctors));",
+                                    "}"
+                                ],
+                                "type": "text/javascript"
+                            }
+                        }
+                    ],
+                    "request": {
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{adminToken}}",
+                                    "type": "string"
+                                }
+                            ]
+                        },
+                        "method": "POST",
+                        "header": [],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"name\": \"Dr. {{$randomFirstName}} {{$randomLastName}}\",\n    \"clinicId\": {{selectedClinicId}},\n    \"specialization\": \"{{$randomJobTitle}}\"\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        },
+                        "url": {
+                            "raw": "{{baseUrl}}/admin/doctors",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "admin",
+                                "doctors"
+                            ]
+                        }
+                    },
+                    "response": []
+                },
+                {
+                    "name": "Generate 1000 Services",
+                    "event": [
+                        {
+                            "listen": "prerequest",
+                            "script": {
+                                "exec": [
+                                    "let clinics = pm.environment.get(\"clinicIds\") ? JSON.parse(pm.environment.get(\"clinicIds\")) : [1, 2, 3];",
+                                    "// Pick 1-3 random clinics",
+                                    "let selectedClinics = [];",
+                                    "let num = Math.floor(Math.random() * 3) + 1;",
+                                    "for(let i=0; i<num; i++) {",
+                                    "    let id = clinics[Math.floor(Math.random() * clinics.length)];",
+                                    "    if(!selectedClinics.includes(id)) selectedClinics.push(id);",
+                                    "}",
+                                    "pm.variables.set(\"selectedClinicIds\", JSON.stringify(selectedClinics));"
+                                ],
+                                "type": "text/javascript"
+                            }
+                        },
+                        {
+                            "listen": "test",
+                            "script": {
+                                "exec": [
+                                    "pm.test(\"Status code is 201\", function () {",
+                                    "    pm.response.to.have.status(201);",
+                                    "});",
+                                    "",
+                                    "var jsonData = pm.response.json();",
+                                    "if (jsonData.id) {",
+                                    "    let services = pm.environment.get(\"serviceIds\") ? JSON.parse(pm.environment.get(\"serviceIds\")) : [];",
+                                    "    services.push(jsonData.id);",
+                                    "    pm.environment.set(\"serviceIds\", JSON.stringify(services));",
+                                    "}"
+                                ],
+                                "type": "text/javascript"
+                            }
+                        }
+                    ],
+                    "request": {
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{adminToken}}",
+                                    "type": "string"
+                                }
+                            ]
+                        },
+                        "method": "POST",
+                        "header": [],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"name\": \"Service {{$randomProductName}}\",\n    \"price\": {{$randomInt}},\n    \"durationMins\": 30,\n    \"clinicIds\": {{selectedClinicIds}}\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        },
+                        "url": {
+                            "raw": "{{baseUrl}}/admin/services",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "admin",
+                                "services"
+                            ]
+                        }
+                    },
+                    "response": []
+                },
+                {
+                    "name": "Generate 5000 Reservations",
+                    "event": [
+                        {
+                            "listen": "prerequest",
+                            "script": {
+                                "exec": [
+                                    "let clinics = pm.environment.get(\"clinicIds\") ? JSON.parse(pm.environment.get(\"clinicIds\")) : [1, 2, 3];",
+                                    "let doctors = pm.environment.get(\"doctorIds\") ? JSON.parse(pm.environment.get(\"doctorIds\")) : [1, 2, 3];",
+                                    "let services = pm.environment.get(\"serviceIds\") ? JSON.parse(pm.environment.get(\"serviceIds\")) : [1, 2, 3];",
+                                    "",
+                                    "let randomClinicId = clinics[Math.floor(Math.random() * clinics.length)];",
+                                    "let randomDoctorId = doctors[Math.floor(Math.random() * doctors.length)];",
+                                    "",
+                                    "// Pick 1-2 random services",
+                                    "let selectedServices = [];",
+                                    "let num = Math.floor(Math.random() * 2) + 1;",
+                                    "for(let i=0; i<num; i++) {",
+                                    "    let id = services[Math.floor(Math.random() * services.length)];",
+                                    "    if(!selectedServices.includes(id)) selectedServices.push(id);",
+                                    "}",
+                                    "",
+                                    "pm.variables.set(\"selectedClinicId\", randomClinicId);",
+                                    "pm.variables.set(\"selectedDoctorId\", randomDoctorId);",
+                                    "pm.variables.set(\"selectedServiceIds\", JSON.stringify(selectedServices));",
+                                    "",
+                                    "// Random birth date",
+                                    "let start = new Date(1950, 0, 1);",
+                                    "let end = new Date(2020, 11, 31);",
+                                    "let date = new Date(start.getTime() + Math.random() * (end.getTime() - start.getTime()));",
+                                    "pm.variables.set(\"randomDOB\", date.toISOString());"
+                                ],
+                                "type": "text/javascript"
+                            }
+                        },
+                        {
+                            "listen": "test",
+                            "script": {
+                                "exec": [
+                                    "pm.test(\"Status code is 201\", function () {",
+                                    "    pm.response.to.have.status(201);",
+                                    "});"
+                                ],
+                                "type": "text/javascript"
+                            }
+                        }
+                    ],
+                    "request": {
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{adminToken}}",
+                                    "type": "string"
+                                }
+                            ]
+                        },
+                        "method": "POST",
+                        "header": [],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"patientFirstName\": \"{{$randomFirstName}}\",\n    \"patientLastName\": \"{{$randomLastName}}\",\n    \"patientDateOfBirth\": \"{{randomDOB}}\",\n    \"patientPhone\": \"{{$randomPhoneNumber}}\",\n    \"patientEmail\": \"{{$randomEmail}}\",\n    \"clinicId\": {{selectedClinicId}},\n    \"serviceIds\": {{selectedServiceIds}},\n    \"doctorId\": {{selectedDoctorId}},\n    \"notes\": \"{{$randomPhrase}}\",\n    \"paidAmount\": {{$randomInt}}\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        },
+                        "url": {
+                            "raw": "{{baseUrl}}/booking/book",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "booking",
+                                "book"
+                            ]
+                        }
+                    },
+                    "response": []
+                },
+                {
+                    "name": "Generate Schedules for Doctors",
+                    "request": {
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{adminToken}}",
+                                    "type": "string"
+                                }
+                            ]
+                        },
+                        "method": "POST",
+                        "header": [],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"doctorId\": 1,\n    \"dayOfWeek\": 1,\n    \"startTime\": \"2023-01-01T09:00:00.000Z\",\n    \"endTime\": \"2023-01-01T17:00:00.000Z\"\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        },
+                        "url": {
+                            "raw": "{{baseUrl}}/schedule",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "schedule"
+                            ]
+                        }
+                    },
+                    "response": []
+                },
+                {
+                    "name": "Generate 10000 Patients",
+                    "event": [
+                        {
+                            "listen": "prerequest",
+                            "script": {
+                                "exec": [
+                                    "// Generate a unique MRN to avoid 409 conflicts",
+                                    "pm.variables.set(\"uniqueMRN\", \"MRN-\" + Date.now() + \"-\" + Math.floor(Math.random() * 1000000));",
+                                    "",
+                                    "// Generate a random birth date between 1950 and 2020",
+                                    "let start = new Date(1950, 0, 1);",
+                                    "let end = new Date(2020, 11, 31);",
+                                    "let date = new Date(start.getTime() + Math.random() * (end.getTime() - start.getTime()));",
+                                    "pm.variables.set(\"randomDOB\", date.toISOString());"
+                                ],
+                                "type": "text/javascript"
+                            }
+                        }
+                    ],
+                    "request": {
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{adminToken}}",
+                                    "type": "string"
+                                }
+                            ]
+                        },
+                        "method": "POST",
+                        "header": [],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"firstName\": \"{{$randomFirstName}}\",\n    \"lastName\": \"{{$randomLastName}}\",\n    \"dateOfBirth\": \"{{randomDOB}}\",\n    \"phone\": \"{{$randomPhoneNumber}}\",\n    \"email\": \"{{$randomEmail}}\",\n    \"mRN\": \"{{uniqueMRN}}\"\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        },
+                        "url": {
+                            "raw": "{{baseUrl}}/patients",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "patients"
+                            ]
+                        },
+                        "description": "Run this with 10000 iterations in the Runner."
+                    },
+                    "response": []
+                }
+            ]
+        }
+    ],
+    "event": [
+        {
+            "listen": "prerequest",
+            "script": {
+                "type": "text/javascript",
+                "exec": [
+                    ""
+                ]
+            }
+        },
+        {
+            "listen": "test",
+            "script": {
+                "type": "text/javascript",
+                "exec": [
+                    ""
+                ]
+            }
+        }
+    ],
+    "variable": [
+        {
+            "key": "baseUrl",
+            "value": "http://localhost:3000",
+            "type": "string"
+        }
+    ]
+}

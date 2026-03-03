@@ -1,0 +1,12 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const externalParties_controller_1 = require("../controllers/externalParties.controller");
+const auth_1 = require("../middleware/auth");
+const rbac_1 = require("../middleware/rbac");
+const router = (0, express_1.Router)();
+router.get('/', auth_1.authenticate, (0, rbac_1.checkPermission)(['ADMINISTRATOR', 'RECEPTIONIST']), externalParties_controller_1.getExternalParties);
+router.post('/', auth_1.authenticate, (0, rbac_1.checkPermission)(['ADMINISTRATOR']), externalParties_controller_1.createExternalParty);
+router.put('/:id', auth_1.authenticate, (0, rbac_1.checkPermission)(['ADMINISTRATOR']), externalParties_controller_1.updateExternalParty);
+router.delete('/:id', auth_1.authenticate, (0, rbac_1.checkPermission)(['ADMINISTRATOR']), externalParties_controller_1.deleteExternalParty);
+exports.default = router;
