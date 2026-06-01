@@ -11,7 +11,7 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.logAction = void 0;
 const prisma_1 = require("../lib/prisma");
-const logAction = (userId, action, entity, entityId, details, ipAddress) => __awaiter(void 0, void 0, void 0, function* () {
+const logAction = (userId, action, entity, entityId, details, ipAddress, oldValue, newValue) => __awaiter(void 0, void 0, void 0, function* () {
     try {
         yield prisma_1.prisma.auditLog.create({
             data: {
@@ -20,14 +20,14 @@ const logAction = (userId, action, entity, entityId, details, ipAddress) => __aw
                 entity,
                 entityId,
                 details,
-                ipAddress
+                ipAddress,
+                oldValue: oldValue ? JSON.parse(JSON.stringify(oldValue)) : undefined,
+                newValue: newValue ? JSON.parse(JSON.stringify(newValue)) : undefined
             }
         });
     }
     catch (error) {
         console.error("Failed to write audit log:", error);
-        // Don't throw, as auditing failure shouldn't block the main action ideally,
-        // though in high-compliance systems it might need to.
     }
 });
 exports.logAction = logAction;

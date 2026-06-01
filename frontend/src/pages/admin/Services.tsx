@@ -322,7 +322,7 @@ export default function Services() {
                                     <div className="flex gap-4 text-sm text-slate-600">
                                         <div className="flex items-center gap-1">
                                             <Tag className="h-4 w-4 text-emerald-600" />
-                                            ${Number(service.price).toFixed(2)}
+                                            {Number(service.price).toFixed(2)} جنيه
                                         </div>
                                         <div className="flex items-center gap-1">
                                             <Clock className="h-4 w-4 text-blue-600" />

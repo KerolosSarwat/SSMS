@@ -9,7 +9,7 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
     });
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.getAllClinics = exports.assignRevenue = exports.getRevenueSettings = exports.updateService = exports.createService = exports.getAllServices = exports.updateDoctor = exports.createDoctor = exports.getAllDoctors = exports.updateClinic = exports.createClinic = void 0;
+exports.getAllClinics = exports.assignBulkRevenue = exports.assignRevenue = exports.getRevenueSettings = exports.updateService = exports.createService = exports.getAllServices = exports.updateDoctor = exports.createDoctor = exports.getAllDoctors = exports.updateClinic = exports.createClinic = void 0;
 const prisma_1 = require("../lib/prisma");
 const zod_1 = require("zod");
 // --- Clinics ---
@@ -409,6 +409,72 @@ const assignRevenue = (req, res) => __awaiter(void 0, void 0, void 0, function* 
     }
 });
 exports.assignRevenue = assignRevenue;
+// --- Bulk Revenue Assignment (by Clinic & Service) ---
+const bulkRevenueSchema = zod_1.z.object({
+    clinicId: zod_1.z.number().int().positive(),
+    serviceId: zod_1.z.number().int().positive(),
+    revenueType: zod_1.z.enum(['FIXED', 'PERCENTAGE']),
+    amount: zod_1.z.number().nonnegative(),
+});
+const assignBulkRevenue = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    try {
+        const data = bulkRevenueSchema.parse(req.body);
+        // Validation: Percentage should be 0-100
+        if (data.revenueType === 'PERCENTAGE' && data.amount > 100) {
+            return res.status(400).json({ error: 'Percentage cannot exceed 100' });
+        }
+        // Verify clinic exists
+        const clinic = yield prisma_1.prisma.clinic.findUnique({ where: { id: data.clinicId } });
+        if (!clinic) {
+            return res.status(404).json({ error: 'Clinic not found' });
+        }
+        // Verify service exists
+        const service = yield prisma_1.prisma.service.findUnique({ where: { id: data.serviceId } });
+        if (!service) {
+            return res.status(404).json({ error: 'Service not found' });
+        }
+        // Get all doctors in this clinic
+        const doctors = yield prisma_1.prisma.doctor.findMany({
+            where: { clinicId: data.clinicId },
+            select: { id: true, name: true },
+        });
+        if (doctors.length === 0) {
+            return res.status(400).json({ error: 'No doctors found in this clinic' });
+        }
+        // Upsert revenue settings for each doctor in a transaction
+        const results = yield prisma_1.prisma.$transaction(doctors.map(doctor => prisma_1.prisma.doctorServiceSettings.upsert({
+            where: {
+                doctorId_serviceId: {
+                    doctorId: doctor.id,
+                    serviceId: data.serviceId,
+                },
+            },
+            update: {
+                revenueType: data.revenueType,
+                amount: data.amount,
+            },
+            create: {
+                doctorId: doctor.id,
+                serviceId: data.serviceId,
+                revenueType: data.revenueType,
+                amount: data.amount,
+            },
+        })));
+        res.json({
+            message: `Revenue settings applied to ${results.length} doctor(s)`,
+            count: results.length,
+            doctors: doctors.map(d => d.name),
+        });
+    }
+    catch (error) {
+        if (error instanceof zod_1.z.ZodError) {
+            return res.status(400).json({ error: error.issues[0].message });
+        }
+        console.error('Bulk assign revenue error:', error);
+        res.status(500).json({ error: 'Internal server error' });
+    }
+});
+exports.assignBulkRevenue = assignBulkRevenue;
 // --- Helpers ---
 const getAllClinics = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
     try {

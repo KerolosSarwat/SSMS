@@ -6,5 +6,5 @@ const rbac_1 = require("../middleware/rbac");
 const auth_1 = require("../middleware/auth");
 const router = (0, express_1.Router)();
 // Reviewer/Admin can view logs
-router.get('/', auth_1.authenticate, (0, rbac_1.checkPermission)(['REVIEWER', 'ADMINISTRATOR']), audit_controller_1.getAuditLogs);
+router.get('/', auth_1.authenticate, (0, rbac_1.checkPermission)(['ACCOUNTANT', 'ADMINISTRATOR', 'REVIEWER', 'MANAGER']), audit_controller_1.getAuditLogs);
 exports.default = router;

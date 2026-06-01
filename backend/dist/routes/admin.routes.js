@@ -5,22 +5,25 @@ const auth_1 = require("../middleware/auth");
 const rbac_1 = require("../middleware/rbac");
 const admin_controller_1 = require("../controllers/admin.controller");
 const router = (0, express_1.Router)();
-// Protect all admin routes
+// All routes require authentication
 router.use(auth_1.authenticate);
-router.use((0, rbac_1.checkPermission)(['ADMINISTRATOR']));
-// Doctors
+// Read-only role list — can view doctors, clinics, services for reports
+const READ_ROLES = ['ADMINISTRATOR', 'ACCOUNTANT', 'REVIEWER', 'MANAGER'];
+const ADMIN_ONLY = ['ADMINISTRATOR'];
+// Doctors — GET is open to all authenticated users (Receptionist needs it for HMS admissions)
 router.get('/doctors', admin_controller_1.getAllDoctors);
-router.post('/doctors', admin_controller_1.createDoctor);
-router.put('/doctors/:id', admin_controller_1.updateDoctor);
+router.post('/doctors', (0, rbac_1.checkPermission)(ADMIN_ONLY), admin_controller_1.createDoctor);
+router.put('/doctors/:id', (0, rbac_1.checkPermission)(ADMIN_ONLY), admin_controller_1.updateDoctor);
 // Services
-router.get('/services', admin_controller_1.getAllServices);
-router.post('/services', admin_controller_1.createService);
-router.put('/services/:id', admin_controller_1.updateService);
+router.get('/services', (0, rbac_1.checkPermission)(READ_ROLES), admin_controller_1.getAllServices);
+router.post('/services', (0, rbac_1.checkPermission)(ADMIN_ONLY), admin_controller_1.createService);
+router.put('/services/:id', (0, rbac_1.checkPermission)(ADMIN_ONLY), admin_controller_1.updateService);
 // Revenue
-router.get('/revenue', admin_controller_1.getRevenueSettings);
-router.post('/revenue', admin_controller_1.assignRevenue);
-// Helpers
-router.get('/clinics', admin_controller_1.getAllClinics);
-router.post('/clinics', admin_controller_1.createClinic);
-router.put('/clinics/:id', admin_controller_1.updateClinic);
+router.get('/revenue', (0, rbac_1.checkPermission)(READ_ROLES), admin_controller_1.getRevenueSettings);
+router.post('/revenue/bulk', (0, rbac_1.checkPermission)(ADMIN_ONLY), admin_controller_1.assignBulkRevenue);
+router.post('/revenue', (0, rbac_1.checkPermission)(ADMIN_ONLY), admin_controller_1.assignRevenue);
+// Clinics
+router.get('/clinics', (0, rbac_1.checkPermission)(READ_ROLES), admin_controller_1.getAllClinics);
+router.post('/clinics', (0, rbac_1.checkPermission)(ADMIN_ONLY), admin_controller_1.createClinic);
+router.put('/clinics/:id', (0, rbac_1.checkPermission)(ADMIN_ONLY), admin_controller_1.updateClinic);
 exports.default = router;

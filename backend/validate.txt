@@ -1,0 +1,101 @@
+Environment variables loaded from .env
+Prisma schema loaded from prisma\schema.prisma
+
+Error: Prisma schema validation - (validate wasm)
+Error code: P1012
+[1;91merror[0m: [1mError validating: This line is not an enum value definition.[0m
+  [1;94m-->[0m  [4mschema.prisma:287[0m
+[1;94m   | [0m
+[1;94m286 | [0menum AdmissionType   { WARD SURGERY NURSERY }
+[1;94m287 | [0m[1;91menum AdmissionStatus { ACTIVE DISCHARGED TRANSFERRED }[0m
+[1;94m288 | [0menum BedStatus       { AVAILABLE OCCUPIED NEEDS_CLEANING }
+[1;94m   | [0m
+[1;91merror[0m: [1mError validating: This line is not an enum value definition.[0m
+  [1;94m-->[0m  [4mschema.prisma:288[0m
+[1;94m   | [0m
+[1;94m287 | [0menum AdmissionStatus { ACTIVE DISCHARGED TRANSFERRED }
+[1;94m288 | [0m[1;91menum BedStatus       { AVAILABLE OCCUPIED NEEDS_CLEANING }[0m
+[1;94m289 | [0menum BillingMode     { CASH INSURANCE }
+[1;94m   | [0m
+[1;91merror[0m: [1mError validating: This line is not an enum value definition.[0m
+  [1;94m-->[0m  [4mschema.prisma:289[0m
+[1;94m   | [0m
+[1;94m288 | [0menum BedStatus       { AVAILABLE OCCUPIED NEEDS_CLEANING }
+[1;94m289 | [0m[1;91menum BillingMode     { CASH INSURANCE }[0m
+[1;94m290 | [0m
+[1;94m   | [0m
+[1;91merror[0m: [1mError validating: This line is not an enum value definition.[0m
+  [1;94m-->[0m  [4mschema.prisma:292[0m
+[1;94m   | [0m
+[1;94m291 | [0m// --- Physical Bed Inventory ---
+[1;94m292 | [0m[1;91mmodel RoomBed {[0m
+[1;94m293 | [0m  id           Int       @id @default(autoincrement())
+[1;94m   | [0m
+[1;91merror[0m: [1mError validating: This line is not an enum value definition.[0m
+  [1;94m-->[0m  [4mschema.prisma:293[0m
+[1;94m   | [0m
+[1;94m292 | [0mmodel RoomBed {
+[1;94m293 | [0m  [1;91mid           Int       @id @default(autoincrement())[0m
+[1;94m294 | [0m  ward         String                        // e.g. "ICU", "General", "Nursery"
+[1;94m   | [0m
+[1;91merror[0m: [1mError validating: This line is not an enum value definition.[0m
+  [1;94m-->[0m  [4mschema.prisma:294[0m
+[1;94m   | [0m
+[1;94m293 | [0m  id           Int       @id @default(autoincrement())
+[1;94m294 | [0m  [1;91mward         String                        // e.g. "ICU", "General", "Nursery"[0m
+[1;94m295 | [0m  roomNumber   String    @map("room_number")
+[1;94m   | [0m
+[1;91merror[0m: [1mError validating: This line is not an enum value definition.[0m
+  [1;94m-->[0m  [4mschema.prisma:295[0m
+[1;94m   | [0m
+[1;94m294 | [0m  ward         String                        // e.g. "ICU", "General", "Nursery"
+[1;94m295 | [0m  [1;91mroomNumber   String    @map("room_number")[0m
+[1;94m296 | [0m  bedLabel     String    @map("bed_label")   // e.g. "A", "B", "1"
+[1;94m   | [0m
+[1;91merror[0m: [1mError validating: This line is not an enum value definition.[0m
+  [1;94m-->[0m  [4mschema.prisma:296[0m
+[1;94m   | [0m
+[1;94m295 | [0m  roomNumber   String    @map("room_number")
+[1;94m296 | [0m  [1;91mbedLabel     String    @map("bed_label")   // e.g. "A", "B", "1"[0m
+[1;94m297 | [0m  status       BedStatus @default(AVAILABLE)
+[1;94m   | [0m
+[1;91merror[0m: [1mError validating: This line is not an enum value definition.[0m
+  [1;94m-->[0m  [4mschema.prisma:297[0m
+[1;94m   | [0m
+[1;94m296 | [0m  bedLabel     String    @map("bed_label")   // e.g. "A", "B", "1"
+[1;94m297 | [0m  [1;91mstatus       BedStatus @default(AVAILABLE)[0m
+[1;94m298 | [0m  notes        String?
+[1;94m   | [0m
+[1;91merror[0m: [1mError validating: This line is not an enum value definition.[0m
+  [1;94m-->[0m  [4mschema.prisma:298[0m
+[1;94m   | [0m
+[1;94m297 | [0m  status       BedStatus @default(AVAILABLE)
+[1;94m298 | [0m  [1;91mnotes        String?[0m
+[1;94m299 | [0m
+[1;94m   | [0m
+[1;91merror[0m: [1mError validating: This line is not an enum value definition.[0m
+  [1;94m-->[0m  [4mschema.prisma:300[0m
+[1;94m   | [0m
+[1;94m299 | [0m
+[1;94m300 | [0m  [1;91madmissions   HmsAdmission[][0m
+[1;94m301 | [0m
+[1;94m   | [0m
+[1;91merror[0m: [1mError validating: This line is not an enum value definition.[0m
+  [1;94m-->[0m  [4mschema.prisma:302[0m
+[1;94m   | [0m
+[1;94m301 | [0m
+[1;94m302 | [0m  [1;91mcreatedAt    DateTime  @default(now()) @map("created_at")[0m
+[1;94m303 | [0m  updatedAt    DateTime  @updatedAt      @map("updated_at")
+[1;94m   | [0m
+[1;91merror[0m: [1mError validating: This line is not an enum value definition.[0m
+  [1;94m-->[0m  [4mschema.prisma:303[0m
+[1;94m   | [0m
+[1;94m302 | [0m  createdAt    DateTime  @default(now()) @map("created_at")
+[1;94m303 | [0m  [1;91mupdatedAt    DateTime  @updatedAt      @map("updated_at")[0m
+[1;94m304 | [0m
+[1;94m   | [0m
+
+Validation Error Count: 13
+[Context: validate]
+
+Prisma CLI Version : 5.10.2

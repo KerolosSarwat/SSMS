@@ -24,12 +24,18 @@ export default function BookingConfirmation({
     const [error, setError] = useState('');
     const [discountDetails, setDiscountDetails] = useState<{ rate: number; amount: number; finalPrice: number } | null>(null);
     const [paidAmount, setPaidAmount] = useState<string>(
-        () => (bookingData.services?.reduce((sum, s) => sum + Number(s.price), 0) || 0).toFixed(2)
+        () => (bookingData.services?.reduce((sum, s) => {
+            const qty = (bookingData.serviceQuantities || {})[s.id] || 1;
+            return sum + Number(s.price) * qty;
+        }, 0) || 0).toFixed(2)
     );
     const navigate = useNavigate();
     const { t } = useTranslation();
 
-    const totalPrice = bookingData.services?.reduce((sum, s) => sum + Number(s.price), 0) || 0;
+    const totalPrice = bookingData.services?.reduce((sum, s) => {
+        const qty = (bookingData.serviceQuantities || {})[s.id] || 1;
+        return sum + Number(s.price) * qty;
+    }, 0) || 0;
 
     useEffect(() => {
         if (bookingData.externalPartyId && totalPrice > 0) {
@@ -100,7 +106,7 @@ export default function BookingConfirmation({
 
     if (confirmedBooking) {
         const confirmedTotal = confirmedBooking.services?.reduce(
-            (sum: number, as: any) => sum + Number(as.price), 0
+            (sum: number, as: any) => sum + Number(as.price) * (as.quantity || 1), 0
         ) || 0;
 
         return (
@@ -185,8 +191,10 @@ export default function BookingConfirmation({
                             <ul className="space-y-1">
                                 {confirmedBooking.services?.map((as: any) => (
                                     <li key={as.id} className="flex justify-between text-sm">
-                                        <span className="text-slate-900">{as.service.name}</span>
-                                        <span className="text-slate-600">${Number(as.price).toFixed(2)}</span>
+                                        <span className="text-slate-900">
+                                            {as.service.name}{(as.quantity || 1) > 1 ? ` ×${as.quantity}` : ''}
+                                        </span>
+                                        <span className="text-slate-600">{(Number(as.price) * (as.quantity || 1)).toFixed(2)} جنيه</span>
                                     </li>
                                 ))}
                             </ul>
@@ -222,10 +230,10 @@ export default function BookingConfirmation({
                             {confirmedBooking.patient?.externalParty ? (
                                 <div>
                                     <span className="line-through text-slate-400 text-sm mr-2">
-                                        ${confirmedTotal.toFixed(2)}
+                                        {confirmedTotal.toFixed(2)} جنيه
                                     </span>
                                     <span className="font-bold text-green-600">
-                                        ${(confirmedTotal * (1 - Number(confirmedBooking.patient.externalParty.discountRate) / 100)).toFixed(2)}
+                                        {(confirmedTotal * (1 - Number(confirmedBooking.patient.externalParty.discountRate) / 100)).toFixed(2)} جنيه
                                     </span>
                                     <p className="text-xs text-green-600 mt-1">
                                         {confirmedBooking.patient.externalParty.name} ({Number(confirmedBooking.patient.externalParty.discountRate)}% {t('booking.confirmation.discount')})
@@ -233,7 +241,7 @@ export default function BookingConfirmation({
                                 </div>
                             ) : (
                                 <p className="font-medium text-slate-900">
-                                    ${confirmedTotal.toFixed(2)}
+                                    {confirmedTotal.toFixed(2)} جنيه
                                 </p>
                             )}
                         </div>
@@ -291,8 +299,6 @@ export default function BookingConfirmation({
 
     return (
         <div>
-            <h2 className="text-2xl font-bold text-slate-900 mb-6">{t('booking.confirmation.title')}</h2>
-
             <div className="bg-slate-50 rounded-lg p-6 mb-8 border border-slate-200">
                 <h3 className="font-semibold text-slate-900 mb-4 text-lg">{t('booking.confirmation.summaryTitle')}</h3>
                 <dl className="grid grid-cols-1 md:grid-cols-2 gap-x-4 gap-y-6">
@@ -318,12 +324,18 @@ export default function BookingConfirmation({
                         <dt className="text-sm text-slate-500 mb-2">{t('reservations.table.service')}</dt>
                         <dd>
                             <ul className="space-y-1 border border-slate-200 rounded-lg overflow-hidden">
-                                {bookingData.services?.map((service) => (
-                                    <li key={service.id} className="flex justify-between px-3 py-2 bg-white even:bg-slate-50">
-                                        <span className="text-slate-900 font-medium">{service.name}</span>
-                                        <span className="text-slate-600">${Number(service.price).toFixed(2)}</span>
-                                    </li>
-                                ))}
+                                {bookingData.services?.map((service) => {
+                                    const qty = (bookingData.serviceQuantities || {})[service.id] || 1;
+                                    const lineTotal = Number(service.price) * qty;
+                                    return (
+                                        <li key={service.id} className="flex justify-between px-3 py-2 bg-white even:bg-slate-50">
+                                            <span className="text-slate-900 font-medium">
+                                                {service.name}{qty > 1 ? ` ×${qty}` : ''}
+                                            </span>
+                                            <span className="text-slate-600">{lineTotal.toFixed(2)} جنيه</span>
+                                        </li>
+                                    );
+                                })}
                             </ul>
                         </dd>
                     </div>
@@ -333,17 +345,17 @@ export default function BookingConfirmation({
                             {discountDetails ? (
                                 <div>
                                     <span className="line-through text-gray-400 mr-2">
-                                        ${totalPrice.toFixed(2)}
+                                        {totalPrice.toFixed(2)} جنيه
                                     </span>
                                     <span className="text-green-600 font-bold">
-                                        ${discountDetails.finalPrice.toFixed(2)}
+                                        {discountDetails.finalPrice.toFixed(2)} جنيه
                                     </span>
                                     <span className="text-xs text-green-600 block">
                                         ({t('booking.confirmation.discount')}: {discountDetails.rate}%)
                                     </span>
                                 </div>
                             ) : (
-                                <span>${totalPrice.toFixed(2)}</span>
+                                <span>{totalPrice.toFixed(2)} جنيه</span>
                             )}
                         </dd>
                     </div>

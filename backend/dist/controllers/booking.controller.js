@@ -9,7 +9,7 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
     });
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.getAppointmentTicket = exports.bookAppointment = exports.getAvailableSlots = exports.getDoctorsByClinic = exports.getServicesByClinic = exports.getClinics = void 0;
+exports.getAppointmentTicket = exports.getClinicCapacity = exports.bookAppointment = exports.getAvailableSlots = exports.getDoctorsByClinic = exports.getServicesByClinic = exports.getClinics = void 0;
 const zod_1 = require("zod");
 const prisma_1 = require("../lib/prisma");
 // Get all available clinics
@@ -51,6 +51,7 @@ const getServicesByClinic = (req, res) => __awaiter(void 0, void 0, void 0, func
             select: {
                 id: true,
                 name: true,
+                type: true,
                 durationMins: true,
                 price: true,
             },
@@ -194,6 +195,7 @@ const bookAppointmentSchema = zod_1.z.object({
     patientEmail: zod_1.z.string().email().optional().or(zod_1.z.literal('')),
     clinicId: zod_1.z.number(),
     serviceIds: zod_1.z.array(zod_1.z.number()).min(1, 'At least one service is required'),
+    serviceQuantities: zod_1.z.record(zod_1.z.string(), zod_1.z.number().int().min(1)).optional(),
     doctorId: zod_1.z.number(),
     notes: zod_1.z.string().optional(),
     externalPartyId: zod_1.z.number().optional(),
@@ -202,9 +204,18 @@ const bookAppointmentSchema = zod_1.z.object({
 });
 // Book appointment
 const bookAppointment = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
-    var _a, _b, _c;
+    var _a, _b, _c, _d, _e, _f;
     try {
         const data = bookAppointmentSchema.parse(req.body);
+        // Guard: make sure the user from the JWT actually exists in the DB.
+        // Stale tokens (e.g. after a DB reset) would otherwise cause a cryptic
+        // FK constraint failure deep inside the transaction.
+        if ((_a = req.user) === null || _a === void 0 ? void 0 : _a.id) {
+            const userExists = yield prisma_1.prisma.user.findUnique({ where: { id: req.user.id }, select: { id: true } });
+            if (!userExists) {
+                return res.status(401).json({ error: 'Session expired — please log in again.' });
+            }
+        }
         // Execute the entire booking process within a transaction to guarantee data integrity and prevent race conditions
         const result = yield prisma_1.prisma.$transaction((tx) => __awaiter(void 0, void 0, void 0, function* () {
             var _a, _b, _c;
@@ -281,10 +292,15 @@ const bookAppointment = (req, res) => __awaiter(void 0, void 0, void 0, function
                     reservationNumber,
                     queueNumber,
                     services: {
-                        create: services.map((service) => ({
-                            serviceId: service.id,
-                            price: service.price,
-                        })),
+                        create: services.map((service) => {
+                            var _a, _b;
+                            const qty = (_b = (_a = data.serviceQuantities) === null || _a === void 0 ? void 0 : _a[String(service.id)]) !== null && _b !== void 0 ? _b : 1;
+                            return {
+                                serviceId: service.id,
+                                price: service.price,
+                                quantity: qty,
+                            };
+                        }),
                     },
                 },
                 include: {
@@ -304,7 +320,11 @@ const bookAppointment = (req, res) => __awaiter(void 0, void 0, void 0, function
                 },
             });
             // Calculate total amount (after discount)
-            const totalServiceAmount = services.reduce((sum, s) => sum + Number(s.price), 0);
+            const totalServiceAmount = services.reduce((sum, s) => {
+                var _a, _b;
+                const qty = (_b = (_a = data.serviceQuantities) === null || _a === void 0 ? void 0 : _a[String(s.id)]) !== null && _b !== void 0 ? _b : 1;
+                return sum + Number(s.price) * qty;
+            }, 0);
             let totalAmount = totalServiceAmount;
             if (patient.externalPartyId) {
                 const externalParty = yield tx.externalParty.findUnique({ where: { id: patient.externalPartyId } });
@@ -340,8 +360,8 @@ const bookAppointment = (req, res) => __awaiter(void 0, void 0, void 0, function
             patientId: result.appointment.patient.id,
             servicesCount: result.appointment.services.length,
             hasExternalParty: !!result.appointment.patient.externalParty,
-            externalPartyName: (_a = result.appointment.patient.externalParty) === null || _a === void 0 ? void 0 : _a.name,
-            discountRate: (_b = result.appointment.patient.externalParty) === null || _b === void 0 ? void 0 : _b.discountRate,
+            externalPartyName: (_b = result.appointment.patient.externalParty) === null || _b === void 0 ? void 0 : _b.name,
+            discountRate: (_c = result.appointment.patient.externalParty) === null || _c === void 0 ? void 0 : _c.discountRate,
             invoiceId: result.invoice.id,
             totalAmount: result.totalAmount,
             paidAmount: result.paidAmount,
@@ -355,14 +375,55 @@ const bookAppointment = (req, res) => __awaiter(void 0, void 0, void 0, function
             return res.status(400).json({ error: error.issues[0].message });
         }
         // Capacity exceeded: surface as 409 Conflict with the user-readable message
-        if ((_c = error === null || error === void 0 ? void 0 : error.message) === null || _c === void 0 ? void 0 : _c.includes('maximum daily capacity')) {
+        if ((_d = error === null || error === void 0 ? void 0 : error.message) === null || _d === void 0 ? void 0 : _d.includes('maximum daily capacity')) {
             return res.status(409).json({ error: error.message });
+        }
+        // FK violation on created_by_user_id — stale token with a non-existent user
+        if ((error === null || error === void 0 ? void 0 : error.code) === 'P2003' && ((_f = (_e = error === null || error === void 0 ? void 0 : error.meta) === null || _e === void 0 ? void 0 : _e.field_name) === null || _f === void 0 ? void 0 : _f.includes('created_by_user_id'))) {
+            return res.status(401).json({ error: 'Session expired — please log in again.' });
         }
         console.error('Book appointment error:', error);
         return res.status(500).json({ error: 'Internal server error' });
     }
 });
 exports.bookAppointment = bookAppointment;
+// Get today's capacity for all clinics
+const getClinicCapacity = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    try {
+        const now = new Date();
+        const startOfDay = new Date(now);
+        startOfDay.setHours(0, 0, 0, 0);
+        const endOfDay = new Date(now);
+        endOfDay.setHours(23, 59, 59, 999);
+        const clinics = yield prisma_1.prisma.clinic.findMany({
+            select: {
+                id: true,
+                name: true,
+                maxBookingsPerDay: true,
+                appointments: {
+                    where: {
+                        startTime: { gte: startOfDay, lte: endOfDay },
+                        status: { not: 'CANCELLED' },
+                    },
+                    select: { id: true },
+                },
+            },
+            orderBy: { name: 'asc' },
+        });
+        const result = clinics.map((c) => ({
+            id: c.id,
+            name: c.name,
+            maxBookingsPerDay: c.maxBookingsPerDay,
+            todayCount: c.appointments.length,
+        }));
+        return res.status(200).json(result);
+    }
+    catch (error) {
+        console.error('Get clinic capacity error:', error);
+        return res.status(500).json({ error: 'Internal server error' });
+    }
+});
+exports.getClinicCapacity = getClinicCapacity;
 // Get appointment ticket details
 const getAppointmentTicket = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
     try {

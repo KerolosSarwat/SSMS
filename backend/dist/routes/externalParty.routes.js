@@ -5,7 +5,7 @@ const externalParties_controller_1 = require("../controllers/externalParties.con
 const auth_1 = require("../middleware/auth");
 const rbac_1 = require("../middleware/rbac");
 const router = (0, express_1.Router)();
-router.get('/', auth_1.authenticate, (0, rbac_1.checkPermission)(['ADMINISTRATOR', 'RECEPTIONIST']), externalParties_controller_1.getExternalParties);
+router.get('/', auth_1.authenticate, (0, rbac_1.checkPermission)(['ADMINISTRATOR', 'ACCOUNTANT', 'REVIEWER', 'MANAGER', 'RECEPTIONIST']), externalParties_controller_1.getExternalParties);
 router.post('/', auth_1.authenticate, (0, rbac_1.checkPermission)(['ADMINISTRATOR']), externalParties_controller_1.createExternalParty);
 router.put('/:id', auth_1.authenticate, (0, rbac_1.checkPermission)(['ADMINISTRATOR']), externalParties_controller_1.updateExternalParty);
 router.delete('/:id', auth_1.authenticate, (0, rbac_1.checkPermission)(['ADMINISTRATOR']), externalParties_controller_1.deleteExternalParty);

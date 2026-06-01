@@ -1,10 +1,19 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import api from '../lib/api';
 
+interface UserPermission {
+    component: string;
+    canView: boolean;
+    canAdd: boolean;
+    canEdit: boolean;
+    canDelete: boolean;
+}
+
 interface User {
     id: number;
     username: string;
     role: string;
+    permissions?: UserPermission[];
 }
 
 interface AuthContextType {
@@ -14,6 +23,7 @@ interface AuthContextType {
     signup: (username: string, password: string, role: string) => Promise<void>;
     logout: () => void;
     isLoading: boolean;
+    hasPermission: (component: string, action: 'canView' | 'canAdd' | 'canEdit' | 'canDelete') => boolean;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -106,8 +116,20 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         window.location.href = '/login';
     };
 
+    const hasPermission = (component: string, action: 'canView' | 'canAdd' | 'canEdit' | 'canDelete'): boolean => {
+        // Administrators always have full access
+        if (user?.role === 'ADMINISTRATOR') return true;
+
+        if (!user || !user.permissions) return false;
+
+        const perm = user.permissions.find(p => p.component === component);
+        if (!perm) return false;
+
+        return perm[action] === true;
+    };
+
     return (
-        <AuthContext.Provider value={{ user, token, login, signup, logout, isLoading }}>
+        <AuthContext.Provider value={{ user, token, login, signup, logout, isLoading, hasPermission }}>
             {children}
         </AuthContext.Provider>
     );

@@ -8,6 +8,8 @@ const cors_1 = __importDefault(require("cors"));
 const path_1 = __importDefault(require("path"));
 const audit_1 = require("./middleware/audit");
 const dotenv_1 = __importDefault(require("dotenv"));
+const cronJobs_1 = require("./cronJobs");
+const os_1 = __importDefault(require("os"));
 dotenv_1.default.config();
 const app = (0, express_1.default)();
 const port = process.env.PORT || 3000;
@@ -40,7 +42,10 @@ const admin_routes_1 = __importDefault(require("./routes/admin.routes"));
 const externalParty_routes_1 = __importDefault(require("./routes/externalParty.routes"));
 const schedule_routes_1 = __importDefault(require("./routes/schedule.routes"));
 const settings_routes_1 = __importDefault(require("./routes/settings.routes"));
+const user_routes_1 = __importDefault(require("./routes/user.routes"));
+const hms_routes_1 = __importDefault(require("./routes/hms.routes"));
 app.use('/auth', auth_routes_1.default);
+app.use('/users', user_routes_1.default);
 app.use('/external-parties', externalParty_routes_1.default);
 app.use('/booking', booking_routes_1.default);
 app.use('/appointments', appointment_routes_1.default);
@@ -51,6 +56,26 @@ app.use('/reports', report_routes_1.default);
 app.use('/admin', admin_routes_1.default);
 app.use('/schedules', schedule_routes_1.default);
 app.use('/settings', settings_routes_1.default);
-app.listen(port, () => {
-    console.log(`[server]: Server is running at http://localhost:${port}`);
+app.use('/hms', hms_routes_1.default);
+// Initialize background tasks (e.g. database backups)
+(0, cronJobs_1.initCronJobs)();
+function getLocalIPs() {
+    const interfaces = os_1.default.networkInterfaces();
+    const ips = [];
+    for (const name of Object.keys(interfaces)) {
+        for (const iface of interfaces[name]) {
+            if (iface.family === 'IPv4' && !iface.internal) {
+                ips.push(iface.address);
+            }
+        }
+    }
+    return ips;
+}
+app.listen(Number(port), '0.0.0.0', () => {
+    const ips = getLocalIPs();
+    console.log(`[server]: Server is running at:`);
+    console.log(`  - Local:   http://localhost:${port}`);
+    ips.forEach(ip => {
+        console.log(`  - Network: http://${ip}:${port}`);
+    });
 });

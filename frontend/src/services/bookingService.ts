@@ -19,6 +19,7 @@ export interface BookingData {
     clinicName?: string;
     serviceIds?: number[];
     services?: ServiceItem[];
+    serviceQuantities?: Record<number, number>;
     doctorId?: number;
     doctorName?: string;
     notes?: string;
@@ -77,6 +78,7 @@ export const bookingService = {
             patientEmail: data.patientEmail,
             clinicId: data.clinicId,
             serviceIds: data.serviceIds,
+            serviceQuantities: data.serviceQuantities,
             doctorId: data.doctorId,
             notes: data.notes,
             externalPartyId: data.externalPartyId,

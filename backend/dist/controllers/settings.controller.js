@@ -13,6 +13,7 @@ exports.deleteHeaderImage = exports.updateSettings = exports.getSettings = void 
 const prisma_1 = require("../lib/prisma");
 const zod_1 = require("zod");
 const settingsSchema = zod_1.z.object({
+    systemName: zod_1.z.string().optional().nullable(),
     paperSize: zod_1.z.enum(['A4', 'A5', 'A6']).optional(),
     headerImageUrl: zod_1.z.string().optional().nullable(),
     printLanguage: zod_1.z.enum(['en', 'ar']).optional(),
@@ -48,6 +49,7 @@ const updateSettings = (req, res) => __awaiter(void 0, void 0, void 0, function*
         if (!settings) {
             settings = yield prisma_1.prisma.systemSettings.create({
                 data: {
+                    systemName: data.systemName,
                     paperSize: data.paperSize || 'A6',
                     headerImageUrl: data.headerImageUrl,
                     printLanguage: data.printLanguage || 'en',
@@ -57,7 +59,7 @@ const updateSettings = (req, res) => __awaiter(void 0, void 0, void 0, function*
         else {
             settings = yield prisma_1.prisma.systemSettings.update({
                 where: { id: settings.id },
-                data: Object.assign(Object.assign(Object.assign({}, (data.paperSize && { paperSize: data.paperSize })), (data.headerImageUrl !== undefined && { headerImageUrl: data.headerImageUrl })), (data.printLanguage && { printLanguage: data.printLanguage })),
+                data: Object.assign(Object.assign(Object.assign(Object.assign({}, (data.systemName !== undefined && { systemName: data.systemName })), (data.paperSize && { paperSize: data.paperSize })), (data.headerImageUrl !== undefined && { headerImageUrl: data.headerImageUrl })), (data.printLanguage && { printLanguage: data.printLanguage })),
             });
         }
         return res.json(settings);

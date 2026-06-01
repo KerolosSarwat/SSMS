@@ -33,9 +33,11 @@
   "dependencies": {
     "@prisma/client": "^5.10.2",
     "@types/multer": "^2.0.0",
+    "axios": "^1.13.6",
     "bcrypt": "^6.0.0",
     "child_process": "^1.0.2",
     "cron": "^4.4.0",
+    "date-fns": "^4.1.0",
     "jsonwebtoken": "^9.0.3",
     "multer": "^2.0.2",
     "node-cron": "^4.2.1"

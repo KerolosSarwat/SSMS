@@ -6,7 +6,7 @@ import { checkPermission } from '../middleware/rbac';
 
 const router = Router();
 
-router.get('/', authenticate, checkPermission(['ADMINISTRATOR', 'ACCOUNTANT', 'REVIEWER', 'MANAGER']), getExternalParties);
+router.get('/', authenticate, checkPermission(['ADMINISTRATOR', 'ACCOUNTANT', 'REVIEWER', 'MANAGER', 'RECEPTIONIST']), getExternalParties);
 router.post('/', authenticate, checkPermission(['ADMINISTRATOR']), createExternalParty);
 router.put('/:id', authenticate, checkPermission(['ADMINISTRATOR']), updateExternalParty);
 router.delete('/:id', authenticate, checkPermission(['ADMINISTRATOR']), deleteExternalParty);

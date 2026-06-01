@@ -45,7 +45,8 @@ export const signup = async (req: Request, res: Response) => {
         id: true,
         username: true,
         role: true,
-        createdAt: true
+        createdAt: true,
+        permissions: true
       }
     });
 
@@ -76,7 +77,8 @@ export const login = async (req: Request, res: Response) => {
 
     // Find user
     const user = await prisma.user.findUnique({
-      where: { username }
+      where: { username },
+      include: { permissions: true }
     });
 
     if (!user) {
@@ -102,7 +104,8 @@ export const login = async (req: Request, res: Response) => {
       user: {
         id: user.id,
         username: user.username,
-        role: user.role
+        role: user.role,
+        permissions: user.permissions
       },
       token
     });
@@ -120,7 +123,17 @@ export const me = async (req: Request, res: Response) => {
     return res.status(401).json({ error: 'Not authenticated' });
   }
 
+  const user = await prisma.user.findUnique({
+    where: { id: req.user.id },
+    select: {
+        id: true,
+        username: true,
+        role: true,
+        permissions: true
+    }
+  });
+
   return res.status(200).json({
-    user: req.user
+    user
   });
 };

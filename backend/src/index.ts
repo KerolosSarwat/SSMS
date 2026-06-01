@@ -4,6 +4,7 @@ import path from 'path';
 import { auditRequest } from './middleware/audit';
 import dotenv from 'dotenv';
 import { initCronJobs } from './cronJobs';
+import os from 'os';
 
 dotenv.config();
 
@@ -46,6 +47,7 @@ import externalPartyRoutes from './routes/externalParty.routes';
 import scheduleRoutes from './routes/schedule.routes';
 import settingsRoutes from './routes/settings.routes';
 import userRoutes from './routes/user.routes';
+import hmsRoutes from './routes/hms.routes';
 
 app.use('/auth', authRoutes);
 app.use('/users', userRoutes);
@@ -59,10 +61,29 @@ app.use('/reports', reportRoutes);
 app.use('/admin', adminRoutes);
 app.use('/schedules', scheduleRoutes);
 app.use('/settings', settingsRoutes);
+app.use('/hms', hmsRoutes);
 
 // Initialize background tasks (e.g. database backups)
 initCronJobs();
 
-app.listen(port, () => {
-  console.log(`[server]: Server is running at http://localhost:${port}`);
+function getLocalIPs() {
+  const interfaces = os.networkInterfaces();
+  const ips: string[] = [];
+  for (const name of Object.keys(interfaces)) {
+    for (const iface of interfaces[name]!) {
+      if (iface.family === 'IPv4' && !iface.internal) {
+        ips.push(iface.address);
+      }
+    }
+  }
+  return ips;
+}
+
+app.listen(Number(port), '0.0.0.0', () => {
+  const ips = getLocalIPs();
+  console.log(`[server]: Server is running at:`);
+  console.log(`  - Local:   http://localhost:${port}`);
+  ips.forEach(ip => {
+    console.log(`  - Network: http://${ip}:${port}`);
+  });
 });

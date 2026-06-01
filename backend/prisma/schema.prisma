@@ -21,10 +21,17 @@ model User {
   passwordHash String   @map("password_hash")
   role         UserRole
   
-  auditLogs      AuditLog[]
-  createdAppointments Appointment[] @relation("UserCreatedAppointments")
-  cancelledAppointments Appointment[] @relation("UserCancelledAppointments")
-  collectedPayments   PaymentReceipt[]
+  auditLogs             AuditLog[]
+  createdAppointments   Appointment[]          @relation("UserCreatedAppointments")
+  cancelledAppointments Appointment[]          @relation("UserCancelledAppointments")
+  collectedPayments     PaymentReceipt[]
+  hmsAdmissions         HmsAdmission[]         @relation("UserCreatedHmsAdmissions")
+  hmsPayments           HmsAdmissionPayment[]  @relation("UserCollectedHmsPayments")
+  inventoryTransactions InventoryTransaction[]
+  
+  shifts              HmsShift[] @relation("UserShifts")
+  handedOverShifts    HmsShift[] @relation("HandedOverToShifts")
+  permissions         UserPermission[]
 
   createdAt    DateTime @default(now()) @map("created_at")
   updatedAt    DateTime @updatedAt @map("updated_at")
@@ -44,8 +51,9 @@ model Patient {
   externalPartyId Int?     @map("external_party_id")
   externalParty   ExternalParty? @relation(fields: [externalPartyId], references: [id])
 
-  appointments Appointment[] @relation("PatientAppointments")
-  invoices     Invoice[]     @relation("PatientInvoices")
+  appointments Appointment[]  @relation("PatientAppointments")
+  invoices     Invoice[]      @relation("PatientInvoices")
+  hmsAdmissions HmsAdmission[] @relation("PatientHmsAdmissions")
 
   createdAt    DateTime @default(now()) @map("created_at")
   updatedAt    DateTime @updatedAt @map("updated_at")
@@ -58,7 +66,8 @@ model ExternalParty {
   name         String   @unique
   discountRate Decimal  @map("discount_rate") @db.Decimal(5, 2) // Percentage 0-100
   
-  patients     Patient[]
+  patients      Patient[]
+  hmsAdmissions HmsAdmission[] @relation("ExternalPartyHmsAdmissions")
 
   createdAt    DateTime @default(now()) @map("created_at")
   updatedAt    DateTime @updatedAt @map("updated_at")
@@ -133,6 +142,8 @@ model AuditLog {
   entity    String
   entityId  Int      @map("entity_id")
   details   String?
+  oldValue  Json?    @map("old_value")
+  newValue  Json?    @map("new_value")
   ipAddress String?  @map("ip_address")
 
   user      User     @relation(fields: [userId], references: [id])
@@ -166,6 +177,12 @@ model Doctor {
   schedules Schedule[]
   appointments Appointment[]
   revenueSettings DoctorServiceSettings[]
+  visitingDoctorProfiles VisitingDoctor[]
+  hmsAdmissions HmsAdmission[] @relation("DoctorHmsAdmissions")
+  anesthesiaAdmissions HmsAdmission[] @relation("AnesthesiologistHmsAdmissions")
+  surgeryTeams HmsSurgeryTeam[]
+  performedCharges HmsExtraCharge[] @relation("HmsChargePerformer")
+  hmsServiceRules HmsServiceDoctorRule[]
 
   createdAt DateTime @default(now()) @map("created_at")
 
@@ -266,9 +283,441 @@ model AppointmentService {
   appointmentId Int     @map("appointment_id")
   serviceId     Int     @map("service_id")
   price         Decimal @db.Decimal(10, 2)
+  quantity      Int     @default(1)
 
   appointment   Appointment @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
   service       Service     @relation(fields: [serviceId], references: [id])
 
   @@map("appointment_services")
+}
+
+// ===========================================================
+// HMS — Hospital Management System (Inpatient / Surgery / Nursery)
+// ===========================================================
+
+enum AdmissionType {
+  WARD
+  SURGERY
+  NURSERY
+}
+
+enum AdmissionStatus {
+  ACTIVE
+  DISCHARGED
+  TRANSFERRED
+}
+
+enum BedStatus {
+  AVAILABLE
+  OCCUPIED
+  NEEDS_CLEANING
+}
+
+enum BillingMode {
+  CASH
+  INSURANCE
+}
+
+enum HmsChargeCategory {
+  ACCOMMODATION
+  SERVICE
+  CONSUMABLE
+  OTHER
+}
+
+// --- Physical Bed Inventory ---
+model RoomBed {
+  id           Int       @id @default(autoincrement())
+  ward         String                        // e.g. "ICU", "General", "Nursery"
+  roomNumber   String    @map("room_number")
+  bedLabel     String    @map("bed_label")   // e.g. "A", "B", "1"
+  status       BedStatus @default(AVAILABLE)
+  notes        String?
+
+  admissions   HmsAdmission[]
+
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt      @map("updated_at")
+
+  @@unique([ward, roomNumber, bedLabel])
+  @@map("rooms_beds")
+}
+
+// --- Visiting / One-Off Surgeons ---
+model VisitingDoctor {
+  id              Int      @id @default(autoincrement())
+  name            String
+  specialization  String?
+  phone           String?
+  // Optional link to an existing in-house doctor
+  linkedDoctorId  Int?     @map("linked_doctor_id")
+  linkedDoctor    Doctor?  @relation(fields: [linkedDoctorId], references: [id])
+
+  surgeries       HmsAdmission[]
+
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt      @map("updated_at")
+
+  @@map("visiting_doctors")
+}
+
+// --- Surgery Packages (fixed price bundles) ---
+model SurgeryPackage {
+  id          Int      @id @default(autoincrement())
+  name        String
+  description String?
+  price       Decimal  @db.Decimal(10, 2)
+  doctorFee   Decimal  @default(0) @map("doctor_fee") @db.Decimal(10, 2)
+  surgeryType String   @default("General") @map("surgery_type")
+  isActive    Boolean  @default(true) @map("is_active")
+
+  admissions  HmsAdmission[]
+
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt      @map("updated_at")
+
+  @@map("surgery_packages")
+}
+
+// --- Core HMS Admission Record ---
+model HmsAdmission {
+  id                Int             @id @default(autoincrement())
+  admissionNumber   String          @unique @map("admission_number") // ADM-YYYY-NNNN
+
+  patientId         Int             @map("patient_id")
+  patient           Patient         @relation("PatientHmsAdmissions", fields: [patientId], references: [id])
+
+  admissionType     AdmissionType   @map("admission_type")
+  status            AdmissionStatus @default(ACTIVE)
+
+  // Billing mode & insurance
+  billingMode       BillingMode     @default(CASH) @map("billing_mode")
+  externalPartyId   Int?            @map("external_party_id")
+  externalParty     ExternalParty?  @relation("ExternalPartyHmsAdmissions", fields: [externalPartyId], references: [id])
+  coverageOverride  Decimal?        @map("coverage_override") @db.Decimal(5, 2) // Manual override %
+
+  // Bed assignment
+  bedId             Int?            @map("bed_id")
+  bed               RoomBed?        @relation(fields: [bedId], references: [id])
+
+  // Ward / Nursery: nightly rate and medical supervision
+  nightlyRate       Decimal?        @map("nightly_rate") @db.Decimal(10, 2)
+  medicalSupervisionRate Decimal?   @map("medical_supervision_rate") @db.Decimal(10, 2)
+
+  // Surgery specific
+  surgeryPackageId  Int?            @map("surgery_package_id")
+  surgeryPackage    SurgeryPackage? @relation(fields: [surgeryPackageId], references: [id])
+  visitingDoctorId  Int?            @map("visiting_doctor_id")
+  visitingDoctor    VisitingDoctor? @relation(fields: [visitingDoctorId], references: [id])
+  doctorId          Int?            @map("doctor_id")
+  doctor            Doctor?         @relation("DoctorHmsAdmissions", fields: [doctorId], references: [id])
+  anesthesiologistId Int?           @map("anesthesiologist_id")
+  anesthesiologist  Doctor?         @relation("AnesthesiologistHmsAdmissions", fields: [anesthesiologistId], references: [id])
+  surgeonFeeActual  Decimal?        @map("surgeon_fee_actual") @db.Decimal(10, 2)
+
+  // Advanced Financial Tracking for Surgery Formulas
+  basePackagePrice  Decimal?        @map("base_package_price") @db.Decimal(10, 2)
+  consumablesAmount Decimal         @default(0) @map("consumables_amount") @db.Decimal(10, 2)
+  hospitalFee       Decimal         @default(0) @map("hospital_fee") @db.Decimal(10, 2) // 10% deduction
+  surgeonShare      Decimal         @default(0) @map("surgeon_share") @db.Decimal(12, 2) // 40% of rest
+  anesthesiaShare   Decimal         @default(0) @map("anesthesia_share") @db.Decimal(12, 2) // 10% of rest
+  hospitalShareNet  Decimal         @default(0) @map("hospital_share_net") @db.Decimal(12, 2) // 50% of rest
+  surgeonCommissionPaid Boolean     @default(false) @map("surgeon_commission_paid")
+  isLocked          Boolean         @default(false) @map("is_locked")
+
+  // Nursery: link baby admission to mother's admission
+  motherAdmissionId Int?            @map("mother_admission_id")
+  motherAdmission   HmsAdmission?   @relation("MotherBaby", fields: [motherAdmissionId], references: [id])
+  babyAdmissions    HmsAdmission[]  @relation("MotherBaby")
+
+  // Dates
+  admittedAt        DateTime        @default(now()) @map("admitted_at")
+  dischargedAt      DateTime?       @map("discharged_at")
+
+  // Financial summary (cached, updated on each charge/payment)
+  totalAmount       Decimal         @default(0) @map("total_amount") @db.Decimal(12, 2)
+  totalPaid         Decimal         @default(0) @map("total_paid")   @db.Decimal(12, 2)
+
+  notes             String?
+
+  // Audit
+  createdByUserId   Int?            @map("created_by_user_id")
+  createdBy         User?           @relation("UserCreatedHmsAdmissions", fields: [createdByUserId], references: [id])
+
+  payments          HmsAdmissionPayment[]
+  extraCharges      HmsExtraCharge[]
+  surgeryTeam       HmsSurgeryTeam[]
+
+  createdAt         DateTime        @default(now()) @map("created_at")
+  updatedAt         DateTime        @updatedAt      @map("updated_at")
+
+  @@index([patientId])
+  @@index([status])
+  @@index([admissionType])
+  @@map("hms_admissions")
+}
+
+// --- Admission Payments (deposits + subsequent payments) ---
+model HmsAdmissionPayment {
+  id                Int           @id @default(autoincrement())
+  admissionId       Int           @map("admission_id")
+  admission         HmsAdmission  @relation(fields: [admissionId], references: [id], onDelete: Cascade)
+
+  amount            Decimal       @db.Decimal(10, 2)
+  paymentMethod     PaymentMethod @map("payment_method")
+  note              String?       // e.g. "Initial deposit", "Day 3 top-up"
+
+  collectedByUserId Int           @map("collected_by_user_id")
+  collectedBy       User          @relation("UserCollectedHmsPayments", fields: [collectedByUserId], references: [id])
+
+  createdAt         DateTime      @default(now()) @map("created_at")
+
+  @@map("hms_admission_payments")
+}
+
+// --- Extra Charges (beyond package or nightly rate) ---
+model HmsExtraCharge {
+  id              Int          @id @default(autoincrement())
+  admissionId     Int          @map("admission_id")
+  admission       HmsAdmission @relation(fields: [admissionId], references: [id], onDelete: Cascade)
+
+  description     String       // e.g. "Extra night", "IV drip", "Special medication"
+  amount          Decimal      @db.Decimal(12, 2)
+  quantity        Int          @default(1)
+  category        HmsChargeCategory @default(OTHER)
+  isAutomatic     Boolean      @default(false) @map("is_automatic") // true = generated by cron
+  isCommissionable Boolean     @default(false) @map("is_commissionable") // true = eligible for commission pooling
+
+  chargedByUserId Int?         @map("charged_by_user_id")
+  
+  // Performer tracking (inpatient services)
+  performerDoctorId   Int?     @map("performer_doctor_id")
+  performerDoctor     Doctor?  @relation("HmsChargePerformer", fields: [performerDoctorId], references: [id])
+  doctorRevenueAmount Decimal? @map("doctor_revenue_amount") @db.Decimal(10, 2) // Snapshot at time of charge
+
+  // Void / immutable ledger support
+  isVoided   Boolean   @default(false) @map("is_voided")
+  voidedAt   DateTime? @map("voided_at")
+  voidReason String?   @map("void_reason")
+
+  // Link to predefined HMS Service (optional template)
+  hmsServiceId     Int?            @map("hms_service_id")
+  hmsService       HmsService?     @relation(fields: [hmsServiceId], references: [id])
+
+  // Link to Inventory for automatically deducted items
+  inventoryItemId     Int?            @map("inventory_item_id")
+  inventoryItem       InventoryItem?  @relation(fields: [inventoryItemId], references: [id])
+  inventoryBatchId    Int?            @map("inventory_batch_id") // Track which batch was consumed
+
+  createdAt       DateTime     @default(now()) @map("created_at")
+
+  @@map("hms_extra_charges")
+}
+
+// --- Multi-Surgeon / Assistant Team ---
+model HmsSurgeryTeam {
+  id              Int          @id @default(autoincrement())
+  admissionId     Int          @map("admission_id")
+  doctorId        Int          @map("doctor_id")
+  
+  // "PRIMARY_SURGEON", "ASSISTANT_SURGEON", "ANESTHESIOLOGIST", etc.
+  role            String       
+
+  // Share of the remaining commission pool specific to this doctor
+  percentageShare Decimal      @db.Decimal(5, 2) // e.g. 40.00%
+  
+  // Final calculated fee
+  feeAmount       Decimal      @default(0) @map("fee_amount") @db.Decimal(10, 2)
+  isPaid          Boolean      @default(false) @map("is_paid")
+
+  admission       HmsAdmission @relation(fields: [admissionId], references: [id], onDelete: Cascade)
+  doctor          Doctor       @relation(fields: [doctorId], references: [id])
+  
+  createdAt       DateTime     @default(now()) @map("created_at")
+
+  @@map("hms_surgery_team")
+}
+
+model HmsSurgeryRole {
+  id              Int          @id @default(autoincrement())
+  name            String       @unique
+  defaultShare    Decimal      @default(0) @map("default_share") @db.Decimal(5, 2)
+  isDefault       Boolean      @default(false) @map("is_default")
+  isActive        Boolean      @default(true) @map("is_active")
+  
+  createdAt       DateTime     @default(now()) @map("created_at")
+  updatedAt       DateTime     @updatedAt @map("updated_at")
+
+  @@map("hms_surgery_roles")
+}
+
+model HmsService {
+  id           Int      @id @default(autoincrement())
+  name         String   @unique
+  category     HmsChargeCategory @default(SERVICE)
+  basePrice    Decimal  @map("base_price") @db.Decimal(10, 2)
+  isActive     Boolean  @default(true) @map("is_active")
+
+  extraCharges HmsExtraCharge[] // Backlink for transparency
+  doctorRules  HmsServiceDoctorRule[]
+
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt      @map("updated_at")
+
+  @@map("hms_services")
+}
+
+// --- Doctor Revenue Rules for Inpatient HMS Services ---
+model HmsServiceDoctorRule {
+  id           Int         @id @default(autoincrement())
+  doctorId     Int         @map("doctor_id")
+  hmsServiceId Int         @map("hms_service_id")
+  revenueType  RevenueType @map("revenue_type")  // FIXED | PERCENTAGE
+  amount       Decimal     @db.Decimal(10, 2)    // Fixed EGP or percentage 0–100
+
+  doctor       Doctor      @relation(fields: [doctorId], references: [id])
+  hmsService   HmsService  @relation(fields: [hmsServiceId], references: [id])
+
+  createdAt    DateTime    @default(now()) @map("created_at")
+  updatedAt    DateTime    @updatedAt      @map("updated_at")
+
+  @@unique([doctorId, hmsServiceId])
+  @@map("hms_service_doctor_rules")
+}
+
+// ===========================================================
+// HMS — Inventory & Pharmacy Module
+// ===========================================================
+
+enum ItemCategory {
+  MEDICATION
+  SUPPLY
+  CONSUMABLE
+  OTHER
+}
+
+enum ItemUnit {
+  BOX
+  PIECE
+  VIAL
+  AMP
+  TABLET
+  BOTTLE
+  PACK
+  TUBE
+}
+
+enum TransactionType {
+  IN
+  OUT
+  ADJUSTMENT
+}
+
+model InventoryItem {
+  id              Int            @id @default(autoincrement())
+  name            String         @unique
+  category        ItemCategory
+  unit            ItemUnit       @default(PIECE)
+  
+  costPrice       Decimal        @map("cost_price") @db.Decimal(12, 2)
+  sellingPrice    Decimal        @map("selling_price") @db.Decimal(12, 2)
+
+  description     String?
+  reorderLevel    Int            @default(0) @map("reorder_level")
+  isActive        Boolean        @default(true) @map("is_active")
+  isCommissionable Boolean       @default(false) @map("is_commissionable")
+
+  batches         InventoryBatch[]
+  transactions    InventoryTransaction[]
+  extraCharges    HmsExtraCharge[]      // Link back to patient charges
+
+  createdAt       DateTime       @default(now()) @map("created_at")
+  updatedAt       DateTime       @updatedAt      @map("updated_at")
+
+  @@map("inventory_items")
+}
+
+model InventoryBatch {
+  id              Int            @id @default(autoincrement())
+  itemId          Int            @map("item_id")
+  item            InventoryItem  @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  batchNumber     String         @map("batch_number")
+  expiryDate      DateTime       @map("expiry_date") @db.Date
+  stockLevel      Int            @default(0) @map("stock_level")
+
+  transactions    InventoryTransaction[]
+
+  createdAt       DateTime       @default(now()) @map("created_at")
+  updatedAt       DateTime       @updatedAt      @map("updated_at")
+
+  @@unique([itemId, batchNumber]) // One batch number per item
+  @@map("inventory_batches")
+}
+
+model InventoryTransaction {
+  id              Int            @id @default(autoincrement())
+  itemId          Int            @map("item_id")
+  item            InventoryItem  @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  batchId         Int?           @map("batch_id")
+  batch           InventoryBatch? @relation(fields: [batchId], references: [id])
+
+  type            TransactionType
+  quantity        Int            // Positive number, meaning depends on type
+  
+  referenceId     String?        // e.g. admission Number, invoice ID, or manual note
+  notes           String?
+  
+  userId          Int            @map("user_id")   // Who performed the transaction
+  user            User           @relation(fields: [userId], references: [id])
+
+  createdAt       DateTime       @default(now()) @map("created_at")
+
+  @@map("inventory_transactions")
+}
+
+enum ShiftStatus {
+  OPEN
+  HANDED_OVER
+  CLOSED
+}
+
+model HmsShift {
+  id                Int           @id @default(autoincrement())
+  userId            Int           @map("user_id")
+  user              User          @relation("UserShifts", fields: [userId], references: [id])
+  
+  startTime         DateTime      @default(now()) @map("start_time")
+  endTime           DateTime?     @map("end_time")
+  
+  initialBalance    Decimal       @default(0) @map("initial_balance") @db.Decimal(12, 2)
+  cashCollected     Decimal       @default(0) @map("cash_collected") @db.Decimal(12, 2)
+  cardCollected     Decimal       @default(0) @map("card_collected") @db.Decimal(12, 2)
+  insuranceCollected Decimal    @default(0) @map("insurance_collected") @db.Decimal(12, 2)
+  
+  status            ShiftStatus   @default(OPEN)
+  notes             String?
+  
+  handedOverToId    Int?          @map("handed_over_to_id")
+  handedOverTo      User?         @relation("HandedOverToShifts", fields: [handedOverToId], references: [id])
+
+  createdAt         DateTime      @default(now()) @map("created_at")
+  updatedAt         DateTime      @updatedAt      @map("updated_at")
+
+  @@map("hms_shifts")
+}
+
+model UserPermission {
+  id        Int      @id @default(autoincrement())
+  userId    Int      @map("user_id")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  component String   // e.g., "HMS_ADMISSION", "INVENTORY"
+  canView   Boolean  @default(false) @map("can_view")
+  canAdd    Boolean  @default(false) @map("can_add")
+  canEdit   Boolean  @default(false) @map("can_edit")
+  canDelete Boolean  @default(false) @map("can_delete")
+
+  @@unique([userId, component])
+  @@map("user_permissions")
 }

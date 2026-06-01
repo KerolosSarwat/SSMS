@@ -6,7 +6,9 @@ export const logAction = async (
     entity: string,
     entityId: number,
     details?: string,
-    ipAddress?: string
+    ipAddress?: string,
+    oldValue?: any,
+    newValue?: any
 ) => {
     try {
         await prisma.auditLog.create({
@@ -16,12 +18,12 @@ export const logAction = async (
                 entity,
                 entityId,
                 details,
-                ipAddress
+                ipAddress,
+                oldValue: oldValue ? JSON.parse(JSON.stringify(oldValue)) : undefined,
+                newValue: newValue ? JSON.parse(JSON.stringify(newValue)) : undefined
             }
         });
     } catch (error) {
         console.error("Failed to write audit log:", error);
-        // Don't throw, as auditing failure shouldn't block the main action ideally,
-        // though in high-compliance systems it might need to.
     }
 };

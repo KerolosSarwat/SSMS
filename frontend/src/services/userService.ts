@@ -26,6 +26,21 @@ const userService = {
     deleteUser: async (id: number) => {
         const response = await api.delete(`/users/${id}`);
         return response.data;
+    },
+
+    getComponents: async () => {
+        const response = await api.get('/users/components');
+        return response.data;
+    },
+
+    getUserPermissions: async (userId: number) => {
+        const response = await api.get(`/users/${userId}/permissions`);
+        return response.data;
+    },
+
+    updateUserPermissions: async (userId: number, permissions: any[]) => {
+        const response = await api.put(`/users/${userId}/permissions`, { permissions });
+        return response.data;
     }
 };
 

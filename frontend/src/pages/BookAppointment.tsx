@@ -1,21 +1,16 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate as useRouteNavigate } from 'react-router-dom';
-import { CheckCircle } from 'lucide-react';
+import { X } from 'lucide-react';
 import BookingSelection from '@/components/booking/BookingSelection';
 import BookingConfirmation from '@/components/booking/BookingConfirmation';
 import type { BookingData } from '@/services/bookingService';
 
 export default function BookAppointment() {
-    const [currentStep, setCurrentStep] = useState(1);
     const [bookingData, setBookingData] = useState<BookingData>({});
+    const [isConfirmationModalOpen, setIsConfirmationModalOpen] = useState(false);
     const navigate = useRouteNavigate();
     const { t } = useTranslation();
-
-    const steps = [
-        { number: 1, title: t('booking.steps.selection') },
-        { number: 2, title: t('booking.steps.confirmation') },
-    ];
 
     const handleCancel = () => {
         navigate('/dashboard');
@@ -33,67 +28,45 @@ export default function BookAppointment() {
                 <p className="text-slate-600">{t('booking.subtitle')}</p>
             </div>
 
-            {/* Progress Bar */}
-            <div className="mb-8 max-w-md mx-auto">
-                <div className="flex items-center justify-between">
-                    {steps.map((step, index) => (
-                        <div key={step.number} className="flex items-center flex-1 last:flex-none">
-                            <div className="flex items-center gap-3">
-                                <div
-                                    className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-sm transition-all ${currentStep > step.number
-                                        ? 'bg-green-500 text-white'
-                                        : currentStep === step.number
-                                            ? 'bg-blue-600 text-white shadow-md'
-                                            : 'bg-slate-200 text-slate-500'
-                                        }`}
-                                >
-                                    {currentStep > step.number ? (
-                                        <CheckCircle className="h-5 w-5" />
-                                    ) : (
-                                        step.number
-                                    )}
-                                </div>
-                                <span
-                                    className={`text-sm font-semibold hidden sm:block ${currentStep >= step.number ? 'text-slate-900' : 'text-slate-400'
-                                        }`}
-                                >
-                                    {step.title}
-                                </span>
-                            </div>
-                            {index < steps.length - 1 && (
-                                <div
-                                    className={`h-0.5 w-16 mx-4 transition-all ${currentStep > step.number ? 'bg-green-500' : 'bg-slate-200'
-                                        }`}
-                                />
-                            )}
-                        </div>
-                    ))}
-                </div>
-            </div>
-
-            {/* Step Content */}
+            {/* Form Content */}
             <div className="mb-6">
-                {currentStep === 1 && (
-                    <BookingSelection
-                        bookingData={bookingData}
-                        onUpdate={updateBookingData}
-                        onNext={() => setCurrentStep(2)}
-                        onCancel={handleCancel}
-                    />
-                )}
-
-                {currentStep === 2 && (
-                    <div className="bg-white rounded-xl shadow-lg border border-slate-200 p-8 max-w-3xl mx-auto">
-                        <BookingConfirmation
-                            bookingData={bookingData}
-                            onBack={() => setCurrentStep(1)}
-                            onComplete={() => {
-                                // Handled in component
-                            }}
-                        />
-                    </div>
-                )}
+                <BookingSelection
+                    bookingData={bookingData}
+                    onUpdate={updateBookingData}
+                    onNext={() => setIsConfirmationModalOpen(true)}
+                    onCancel={handleCancel}
+                />
             </div>
+
+            {/* Confirmation Modal */}
+            {isConfirmationModalOpen && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in duration-200">
+                    <div className="bg-white rounded-2xl shadow-2xl w-full max-w-4xl max-h-[90vh] overflow-hidden flex flex-col animate-in zoom-in-95 duration-200">
+                        {/* Modal Header */}
+                        <div className="flex items-center justify-between p-6 border-b bg-slate-50 print:hidden">
+                            <h2 className="text-xl font-bold text-slate-900">{t('booking.steps.confirmationTitle', { defaultValue: 'Confirm Booking' })}</h2>
+                            <button
+                                onClick={() => setIsConfirmationModalOpen(false)}
+                                className="p-2 rounded-full hover:bg-slate-200 text-slate-400 hover:text-slate-600 transition-colors"
+                            >
+                                <X className="h-6 w-6" />
+                            </button>
+                        </div>
+                        
+                        {/* Modal Body */}
+                        <div className="p-6 overflow-y-auto flex-1">
+                            <BookingConfirmation
+                                bookingData={bookingData}
+                                onBack={() => setIsConfirmationModalOpen(false)}
+                                onComplete={() => {
+                                    // Optionally stay in modal for "Print Receipt", 
+                                    // or handle success state inside BookingConfirmation.
+                                }}
+                            />
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
     );
 }

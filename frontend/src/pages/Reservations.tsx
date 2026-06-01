@@ -435,7 +435,7 @@ export default function Reservations() {
                             <p className="text-sm text-emerald-600">{t('dashboard.stats.revenue')}</p>
                         </div>
                         <p className="text-2xl font-bold text-emerald-900">
-                            ${stats.totalAmount.toFixed(2)}
+                            {stats.totalAmount.toFixed(2)} جنيه
                         </p>
                     </div>
                 </div>

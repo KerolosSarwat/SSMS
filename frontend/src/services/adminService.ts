@@ -210,6 +210,11 @@ const adminService = {
         const response = await api.post('/admin/revenue', data);
         return response.data;
     },
+
+    assignBulkRevenue: async (data: { clinicId: number; serviceId: number; revenueType: 'FIXED' | 'PERCENTAGE'; amount: number }): Promise<{ message: string; count: number; doctors: string[] }> => {
+        const response = await api.post('/admin/revenue/bulk', data);
+        return response.data;
+    },
 };
 
 export default adminService;

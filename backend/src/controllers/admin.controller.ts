@@ -444,6 +444,84 @@ export const assignRevenue = async (req: Request, res: Response) => {
     }
 };
 
+// --- Bulk Revenue Assignment (by Clinic & Service) ---
+
+const bulkRevenueSchema = z.object({
+    clinicId: z.number().int().positive(),
+    serviceId: z.number().int().positive(),
+    revenueType: z.enum(['FIXED', 'PERCENTAGE']),
+    amount: z.number().nonnegative(),
+});
+
+export const assignBulkRevenue = async (req: Request, res: Response) => {
+    try {
+        const data = bulkRevenueSchema.parse(req.body);
+
+        // Validation: Percentage should be 0-100
+        if (data.revenueType === 'PERCENTAGE' && data.amount > 100) {
+            return res.status(400).json({ error: 'Percentage cannot exceed 100' });
+        }
+
+        // Verify clinic exists
+        const clinic = await prisma.clinic.findUnique({ where: { id: data.clinicId } });
+        if (!clinic) {
+            return res.status(404).json({ error: 'Clinic not found' });
+        }
+
+        // Verify service exists
+        const service = await prisma.service.findUnique({ where: { id: data.serviceId } });
+        if (!service) {
+            return res.status(404).json({ error: 'Service not found' });
+        }
+
+        // Get all doctors in this clinic
+        const doctors = await prisma.doctor.findMany({
+            where: { clinicId: data.clinicId },
+            select: { id: true, name: true },
+        });
+
+        if (doctors.length === 0) {
+            return res.status(400).json({ error: 'No doctors found in this clinic' });
+        }
+
+        // Upsert revenue settings for each doctor in a transaction
+        const results = await prisma.$transaction(
+            doctors.map(doctor =>
+                prisma.doctorServiceSettings.upsert({
+                    where: {
+                        doctorId_serviceId: {
+                            doctorId: doctor.id,
+                            serviceId: data.serviceId,
+                        },
+                    },
+                    update: {
+                        revenueType: data.revenueType,
+                        amount: data.amount,
+                    },
+                    create: {
+                        doctorId: doctor.id,
+                        serviceId: data.serviceId,
+                        revenueType: data.revenueType,
+                        amount: data.amount,
+                    },
+                })
+            )
+        );
+
+        res.json({
+            message: `Revenue settings applied to ${results.length} doctor(s)`,
+            count: results.length,
+            doctors: doctors.map(d => d.name),
+        });
+    } catch (error) {
+        if (error instanceof z.ZodError) {
+            return res.status(400).json({ error: error.issues[0].message });
+        }
+        console.error('Bulk assign revenue error:', error);
+        res.status(500).json({ error: 'Internal server error' });
+    }
+};
+
 // --- Helpers ---
 
 export const getAllClinics = async (req: Request, res: Response) => {

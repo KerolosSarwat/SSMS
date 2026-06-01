@@ -1,12 +1,11 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { format, startOfWeek, endOfWeek, isToday, parseISO } from 'date-fns';
+import { format, startOfWeek, endOfWeek, parseISO } from 'date-fns';
 import { enUS, arEG } from 'date-fns/locale';
 import { reportService } from '@/services/reportService';
 import type { Reservation } from '@/services/reportService';
 import adminService from '@/services/adminService';
 import type { Doctor } from '@/services/adminService';
-import { useAuth } from '@/contexts/AuthContext';
 
 import {
     Clock,
@@ -42,7 +41,6 @@ function getStatusBorderLeft(status: string) {
 
 export default function Appointments() {
     const { t, i18n } = useTranslation();
-    const { user } = useAuth();
 
     const [viewMode, setViewMode] = useState<'day' | 'week'>('day');
     const [appointments, setAppointments] = useState<Reservation[]>([]);
@@ -145,7 +143,7 @@ export default function Appointments() {
         count: appointments.length
     });
 
-    const renderCard = (apt: Reservation, idx: number) => {
+    const renderCard = (apt: Reservation) => {
         const start = parseISO(apt.startTime);
         const end = parseISO(apt.endTime);
         const durationMins = Math.round((end.getTime() - start.getTime()) / 60000);

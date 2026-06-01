@@ -4,9 +4,10 @@ import { bookingService } from '@/services/bookingService';
 import type { ClinicCapacity } from '@/services/bookingService';
 import { Stethoscope, RefreshCw, AlertCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import ErrorHandler from '@/lib/errorHandler';
 
 // ──────────────────────────────────────────────────────────────────────────────
-// Status helper
+// Status helper - Simplified with clearer thresholds
 // ──────────────────────────────────────────────────────────────────────────────
 
 type StatusThreshold = {
@@ -17,15 +18,61 @@ type StatusThreshold = {
     dot: string;       // Tailwind dot color
     bar: string;       // Tailwind progress bar color
     cardBorder: string;// Tailwind left-border accent
+    priority: 'low' | 'medium' | 'high' | 'critical'; // Added priority level
 };
 
 function getStatus(todayCount: number, max: number): StatusThreshold {
-    if (todayCount === 0) return { key: 'lowOccupancy', color: 'text-sky-600', bg: 'bg-sky-50', ring: '#0ea5e9', dot: 'bg-sky-500', bar: 'bg-sky-400', cardBorder: 'border-l-sky-300' };
+    if (todayCount === 0) return { 
+        key: 'lowOccupancy', 
+        color: 'text-sky-600', 
+        bg: 'bg-sky-50', 
+        ring: '#0ea5e9', 
+        dot: 'bg-sky-500', 
+        bar: 'bg-sky-400', 
+        cardBorder: 'border-l-sky-300',
+        priority: 'low'
+    };
     const pct = todayCount / max;
-    if (pct >= 0.9) return { key: 'criticalOccupancy', color: 'text-red-600', bg: 'bg-red-50', ring: '#ef4444', dot: 'bg-red-500', bar: 'bg-red-400', cardBorder: 'border-l-red-400' };
-    if (pct >= 0.75) return { key: 'nearCapacity', color: 'text-orange-600', bg: 'bg-orange-50', ring: '#f97316', dot: 'bg-orange-500', bar: 'bg-orange-400', cardBorder: 'border-l-orange-400' };
-    if (pct >= 0.5) return { key: 'averageLoad', color: 'text-blue-600', bg: 'bg-blue-50', ring: '#3b82f6', dot: 'bg-blue-500', bar: 'bg-blue-400', cardBorder: 'border-l-blue-400' };
-    return { key: 'stableLoad', color: 'text-green-600', bg: 'bg-green-50', ring: '#22c55e', dot: 'bg-green-500', bar: 'bg-green-400', cardBorder: 'border-l-green-400' };
+    if (pct >= 0.9) return { 
+        key: 'criticalOccupancy', 
+        color: 'text-red-600', 
+        bg: 'bg-red-50', 
+        ring: '#ef4444', 
+        dot: 'bg-red-500', 
+        bar: 'bg-red-400', 
+        cardBorder: 'border-l-red-400',
+        priority: 'critical'
+    };
+    if (pct >= 0.75) return { 
+        key: 'nearCapacity', 
+        color: 'text-orange-600', 
+        bg: 'bg-orange-50', 
+        ring: '#f97316', 
+        dot: 'bg-orange-500', 
+        bar: 'bg-orange-400', 
+        cardBorder: 'border-l-orange-400',
+        priority: 'high'
+    };
+    if (pct >= 0.5) return { 
+        key: 'averageLoad', 
+        color: 'text-blue-600', 
+        bg: 'bg-blue-50', 
+        ring: '#3b82f6', 
+        dot: 'bg-blue-500', 
+        bar: 'bg-blue-400', 
+        cardBorder: 'border-l-blue-400',
+        priority: 'medium'
+    };
+    return { 
+        key: 'stableLoad', 
+        color: 'text-green-600', 
+        bg: 'bg-green-50', 
+        ring: '#22c55e', 
+        dot: 'bg-green-500', 
+        bar: 'bg-green-400', 
+        cardBorder: 'border-l-green-400',
+        priority: 'low'
+    };
 }
 
 // ──────────────────────────────────────────────────────────────────────────────
@@ -60,20 +107,37 @@ function RingChart({ pct, color, size = 88 }: { pct: number; color: string; size
 // Clinic card
 // ──────────────────────────────────────────────────────────────────────────────
 
-function ClinicCard({ clinic }: { clinic: ClinicCapacity }) {
+function ClinicCard({ clinic, isPriority = false }: { clinic: ClinicCapacity; isPriority?: boolean }) {
     const { t } = useTranslation();
     const status = getStatus(clinic.todayCount, clinic.maxBookingsPerDay);
     const pct = clinic.maxBookingsPerDay > 0 ? clinic.todayCount / clinic.maxBookingsPerDay : 0;
 
     return (
-        <div className={`
-            bg-white rounded-2xl border border-slate-200 border-l-4 ${status.cardBorder}
-            shadow-sm hover:shadow-md transition-shadow duration-200 p-5 flex flex-col gap-3
-        `}>
+        <div 
+            className={`
+                bg-white rounded-2xl border border-slate-200 border-l-4 ${status.cardBorder}
+                shadow-sm hover:shadow-md transition-all duration-200 p-5 flex flex-col gap-3
+                ${isPriority ? 'ring-2 ring-orange-200 ring-opacity-50' : ''}
+                ${status.priority === 'critical' ? 'animate-pulse' : ''}
+                focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2
+            `}
+            role="article"
+            aria-label={`${clinic.name} clinic - ${t(`dashboard.capacity.status.${status.key}`)}`}
+            tabIndex={0}
+        >
+            {/* Priority Badge for Critical/Near Capacity */}
+            {(status.priority === 'critical' || status.priority === 'high') && (
+                <div className="flex justify-between items-start">
+                    <div className={`text-xs font-bold px-2 py-1 rounded-full ${status.bg} ${status.color}`}>
+                        {status.priority === 'critical' ? '⚠️ CRITICAL' : '⚡ HIGH PRIORITY'}
+                    </div>
+                </div>
+            )}
+
             {/* Header */}
             <div className="flex items-center gap-3 min-w-0">
-                <div className="h-9 w-9 rounded-xl bg-blue-50 border border-blue-100 flex items-center justify-center shrink-0">
-                    <Stethoscope className="h-4 w-4 text-blue-600" />
+                <div className={`h-9 w-9 rounded-xl ${status.bg} border border-current/20 flex items-center justify-center shrink-0`}>
+                    <Stethoscope className={`h-4 w-4 ${status.color}`} />
                 </div>
                 <div className="min-w-0">
                     <h3 className="font-semibold text-slate-800 text-sm leading-tight truncate">{clinic.name}</h3>
@@ -81,9 +145,9 @@ function ClinicCard({ clinic }: { clinic: ClinicCapacity }) {
                 </div>
             </div>
 
-            {/* Ring + Count */}
+            {/* Ring + Count - Enhanced Visual Hierarchy */}
             <div className="flex items-center gap-4">
-                <RingChart pct={pct} color={status.ring} />
+                <RingChart pct={pct} color={status.ring} size={isPriority ? 96 : 88} />
                 <div className="min-w-0">
                     <p className="text-2xl font-bold text-slate-800 leading-none">
                         {clinic.todayCount}
@@ -112,7 +176,7 @@ function ClinicCard({ clinic }: { clinic: ClinicCapacity }) {
 // Main Dashboard
 // ──────────────────────────────────────────────────────────────────────────────
 
-const AUTO_REFRESH_MS = 60_000;
+const AUTO_REFRESH_MS = 120_000; // Increased from 60s to 120s for better performance
 
 export default function ReceptionistDashboard() {
     const { t, i18n } = useTranslation();
@@ -130,7 +194,8 @@ export default function ReceptionistDashboard() {
             const data = await bookingService.getClinicCapacity();
             setClinics(data);
             setLastUpdated(new Date());
-        } catch {
+        } catch (error) {
+            ErrorHandler.handleNetworkError(error);
             setError(t('dashboard.capacity.errorLoad'));
         } finally {
             setIsLoading(false);
@@ -141,53 +206,98 @@ export default function ReceptionistDashboard() {
     useEffect(() => { fetchCapacity(); }, [fetchCapacity]);
 
     useEffect(() => {
-        const id = setInterval(() => fetchCapacity(true), AUTO_REFRESH_MS);
-        return () => clearInterval(id);
+        // Only set up auto-refresh if page is visible
+        if (!document.hidden) {
+            const id = setInterval(() => fetchCapacity(true), AUTO_REFRESH_MS);
+            return () => clearInterval(id);
+        }
+    }, [fetchCapacity]);
+
+    // Pause auto-refresh when tab is not visible, resume when visible
+    useEffect(() => {
+        const handleVisibilityChange = () => {
+            if (!document.hidden) {
+                // Refresh when tab becomes visible again
+                fetchCapacity(true);
+            }
+        };
+
+        document.addEventListener('visibilitychange', handleVisibilityChange);
+        return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
     }, [fetchCapacity]);
 
     const totalToday = clinics.reduce((s, c) => s + c.todayCount, 0);
     const totalMax = clinics.reduce((s, c) => s + c.maxBookingsPerDay, 0);
-    const criticalCount = clinics.filter(c => c.todayCount / c.maxBookingsPerDay >= 0.9).length;
+    
+    // Sort clinics by priority (critical/high first)
+    const sortedClinics = [...clinics].sort((a, b) => {
+        const statusA = getStatus(a.todayCount, a.maxBookingsPerDay);
+        const statusB = getStatus(b.todayCount, b.maxBookingsPerDay);
+        const priorityOrder = { critical: 0, high: 1, medium: 2, low: 3 };
+        return priorityOrder[statusA.priority] - priorityOrder[statusB.priority];
+    });
+
+    const criticalClinics = clinics.filter(c => {
+        const status = getStatus(c.todayCount, c.maxBookingsPerDay);
+        return status.priority === 'critical' || status.priority === 'high';
+    });
 
     const today = new Date().toLocaleDateString(i18n.language === 'ar' ? 'ar-EG' : undefined, {
         weekday: 'long', year: 'numeric', month: 'long', day: 'numeric',
     });
 
+    // Simplified summary stats focusing on what matters most
     const summaryStats = [
-        { label: t('dashboard.capacity.stats.totalClinics'), value: clinics.length, color: 'text-blue-600', bg: 'bg-blue-50', border: 'border-blue-100' },
-        { label: t('dashboard.capacity.stats.totalAppointments'), value: totalToday, color: 'text-green-600', bg: 'bg-green-50', border: 'border-green-100' },
-        { label: t('dashboard.capacity.stats.totalCapacity'), value: totalMax, color: 'text-slate-700', bg: 'bg-slate-50', border: 'border-slate-200' },
-        { label: t('dashboard.capacity.stats.atCriticalLoad'), value: criticalCount, color: criticalCount > 0 ? 'text-red-600' : 'text-green-600', bg: criticalCount > 0 ? 'bg-red-50' : 'bg-green-50', border: criticalCount > 0 ? 'border-red-100' : 'border-green-100' },
+        { label: t('dashboard.capacity.stats.totalAppointments'), value: totalToday, color: 'text-blue-600', bg: 'bg-blue-50', border: 'border-blue-100' },
+        { label: t('dashboard.capacity.stats.criticalAlerts'), value: criticalClinics.length, color: criticalClinics.length > 0 ? 'text-red-600' : 'text-green-600', bg: criticalClinics.length > 0 ? 'bg-red-50' : 'bg-green-50', border: criticalClinics.length > 0 ? 'border-red-100' : 'border-green-100' },
+        { label: t('dashboard.capacity.stats.availableSlots'), value: Math.max(0, totalMax - totalToday), color: 'text-green-600', bg: 'bg-green-50', border: 'border-green-100' },
     ];
 
     return (
-        <div className="space-y-6">
+        <div className="space-y-4 md:space-y-6">
 
             {/* ── Header ── */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
-                    <h1 className="text-2xl font-bold text-slate-800">{t('dashboard.capacity.title')}</h1>
+                    <h1 className="text-xl md:text-2xl font-bold text-slate-800">{t('dashboard.capacity.title')}</h1>
                     <p className="text-slate-500 text-sm mt-1">{today} · {t('dashboard.capacity.subtitle')}</p>
                 </div>
                 <Button
                     variant="outline"
-                    size="sm"
+                    size="lg"
                     onClick={() => fetchCapacity(true)}
                     disabled={isRefreshing}
-                    className="gap-2 border-slate-300 text-slate-600 hover:bg-slate-50"
+                    className="gap-2 border-slate-300 text-slate-600 hover:bg-slate-50 min-h-[44px] touch-manipulation focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
+                    aria-label={isRefreshing ? "Refreshing data" : "Refresh clinic capacity data"}
                 >
                     <RefreshCw className={`h-4 w-4 ${isRefreshing ? 'animate-spin' : ''}`} />
-                    {t('dashboard.capacity.refresh')}
+                    <span className="hidden sm:inline">{t('dashboard.capacity.refresh')}</span>
+                    <span className="sm:hidden">{t('common.refresh')}</span>
                 </Button>
             </div>
 
+            {/* ── Critical Alerts Banner ── */}
+            {criticalClinics.length > 0 && (
+                <div className="bg-red-50 border border-red-200 rounded-xl p-4">
+                    <div className="flex items-center gap-3">
+                        <AlertCircle className="h-5 w-5 text-red-600 shrink-0" />
+                        <div>
+                            <h3 className="font-semibold text-red-800">{t('dashboard.capacity.criticalAlerts')}</h3>
+                            <p className="text-sm text-red-600">
+                                {criticalClinics.length} {t('dashboard.capacity.criticalAlertsDescription')}
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            )}
+
             {/* ── Summary stats ── */}
             {!isLoading && clinics.length > 0 && (
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                     {summaryStats.map(s => (
                         <div key={s.label} className={`rounded-xl border ${s.border} ${s.bg} p-4`}>
                             <p className="text-xs text-slate-500">{s.label}</p>
-                            <p className={`text-2xl font-bold mt-1 ${s.color}`}>{s.value}</p>
+                            <p className={`text-xl md:text-2xl font-bold mt-1 ${s.color}`}>{s.value}</p>
                         </div>
                     ))}
                 </div>
@@ -203,19 +313,39 @@ export default function ReceptionistDashboard() {
 
             {/* ── Loading skeleton ── */}
             {isLoading && (
-                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
                     {Array.from({ length: 6 }).map((_, i) => (
                         <div key={i} className="rounded-2xl border border-slate-200 bg-slate-100 h-44 animate-pulse" />
                     ))}
                 </div>
             )}
 
-            {/* ── Cards grid ── */}
+            {/* ── Priority Clinics Section ── */}
+            {!isLoading && criticalClinics.length > 0 && (
+                <div>
+                    <h3 className="text-lg font-semibold text-slate-800 mb-4 flex items-center gap-2">
+                        <AlertCircle className="h-5 w-5 text-red-500" />
+                        {t('dashboard.capacity.priorityClinics')}
+                    </h3>
+                    <div className="grid gap-4 grid-cols-1 xl:grid-cols-2">
+                        {criticalClinics.map(clinic => (
+                            <ClinicCard key={clinic.id} clinic={clinic} isPriority={true} />
+                        ))}
+                    </div>
+                </div>
+            )}
+
+            {/* ── All Clinics Grid ── */}
             {!isLoading && clinics.length > 0 && (
-                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                    {clinics.map(clinic => (
-                        <ClinicCard key={clinic.id} clinic={clinic} />
-                    ))}
+                <div>
+                    <h3 className="text-lg font-semibold text-slate-800 mb-4">
+                        {t('dashboard.capacity.allClinics')}
+                    </h3>
+                    <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                        {sortedClinics.map(clinic => (
+                            <ClinicCard key={clinic.id} clinic={clinic} />
+                        ))}
+                    </div>
                 </div>
             )}
 

@@ -3,7 +3,8 @@ import { Button } from '@/components/ui/button';
 import userService from '@/services/userService';
 import type { User } from '@/services/userService';
 import { useAuth } from '@/contexts/AuthContext';
-import { Plus, Pencil, Trash2, UsersIcon } from 'lucide-react';
+import { Plus, Pencil, Trash2, UsersIcon, Shield } from 'lucide-react';
+import PermissionManager from '@/components/admin/PermissionManager';
 
 export default function UsersPage() {
     const [users, setUsers] = useState<User[]>([]);
@@ -17,6 +18,7 @@ export default function UsersPage() {
         password: '',
         role: 'RECEPTIONIST'
     });
+    const [permissionUser, setPermissionUser] = useState<User | null>(null);
 
     const isManageable = currentUser?.role === 'ADMINISTRATOR' || currentUser?.role === 'MANAGER';
 
@@ -166,6 +168,14 @@ export default function UsersPage() {
                             </div>
                             {isManageable && (
                                 <div className="flex gap-2">
+                                    <Button 
+                                        variant="ghost" 
+                                        size="sm" 
+                                        onClick={() => setPermissionUser(u)}
+                                        title="Manage Permissions"
+                                    >
+                                        <Shield className="h-4 w-4 text-slate-400 hover:text-green-600" />
+                                    </Button>
                                     <Button variant="ghost" size="sm" onClick={() => handleEdit(u)}>
                                         <Pencil className="h-4 w-4 text-slate-400 hover:text-blue-600" />
                                     </Button>
@@ -181,6 +191,17 @@ export default function UsersPage() {
                     </div>
                 ))}
             </div>
+
+            {/* Permission Modal */}
+            {permissionUser && (
+                <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-[60] backdrop-blur-sm p-4">
+                    <PermissionManager 
+                        userId={permissionUser.id} 
+                        username={permissionUser.username} 
+                        onClose={() => setPermissionUser(null)} 
+                    />
+                </div>
+            )}
             {users.length === 0 && !isLoading && (
                 <div className="text-center py-10 text-slate-500">
                     No users found.

@@ -9,7 +9,7 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
     });
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.getDoctorRevenueReport = exports.getDetailedReport = exports.getSummaryReport = exports.getAllReceptionists = exports.getReceptionistReport = exports.cancelAppointment = exports.getAllReservations = void 0;
+exports.getExternalPartyReport = exports.getDoctorSalaryReport = exports.getDoctorRevenueReport = exports.getDetailedReport = exports.getSummaryReport = exports.getAllReceptionists = exports.getReceptionistReport = exports.cancelAppointment = exports.getAllReservations = void 0;
 const prisma_1 = require("../lib/prisma");
 // Get all reservations with filters
 const getAllReservations = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
@@ -137,6 +137,13 @@ const getAllReservations = (req, res) => __awaiter(void 0, void 0, void 0, funct
                             role: true,
                         },
                     },
+                    cancelledBy: {
+                        select: {
+                            id: true,
+                            username: true,
+                            role: true,
+                        },
+                    },
                 },
                 orderBy: {
                     startTime: 'desc',
@@ -186,6 +193,7 @@ const getAllReservations = (req, res) => __awaiter(void 0, void 0, void 0, funct
 exports.getAllReservations = getAllReservations;
 // Cancel appointment
 const cancelAppointment = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    var _a;
     try {
         const appointmentId = parseInt(req.params.id);
         if (isNaN(appointmentId)) {
@@ -204,6 +212,7 @@ const cancelAppointment = (req, res) => __awaiter(void 0, void 0, void 0, functi
             where: { id: appointmentId },
             data: {
                 status: 'CANCELLED',
+                cancelledByUserId: (_a = req.user) === null || _a === void 0 ? void 0 : _a.id,
             },
             include: {
                 patient: true,
@@ -213,6 +222,18 @@ const cancelAppointment = (req, res) => __awaiter(void 0, void 0, void 0, functi
                     include: {
                         service: true,
                     },
+                },
+                createdBy: {
+                    select: {
+                        id: true,
+                        username: true,
+                    }
+                },
+                cancelledBy: {
+                    select: {
+                        id: true,
+                        username: true,
+                    }
                 },
             },
         });
@@ -348,37 +369,61 @@ const getReceptionistReport = (req, res) => __awaiter(void 0, void 0, void 0, fu
             },
         });
         // ----------------------------------------------------- //
-        // 1. We should calculate totals differently now
-        //    Total revenue is the sum of all money collected by THIS receptionist,
-        //    which = sum of all receipts they generated!
+        // Total revenue = sum of receipts for CONFIRMED appointments only.
+        // Cancelled appointments are shown in the table but excluded from the total.
         // ----------------------------------------------------- //
-        const totalRevenue = receipts.reduce((sum, r) => sum + Number(r.amount), 0);
-        // We can still report booking stats purely off appointments booked
+        const totalRevenue = receipts.reduce((sum, r) => {
+            var _a, _b;
+            const aptStatus = (_b = (_a = r.invoice) === null || _a === void 0 ? void 0 : _a.appointment) === null || _b === void 0 ? void 0 : _b.status;
+            if (aptStatus === 'CANCELLED')
+                return sum;
+            return sum + Number(r.amount);
+        }, 0);
+        // Booking stats from all appointments booked by this receptionist
         const totalBookings = appointments.length;
         const confirmedBookings = appointments.filter((a) => a.status === 'CONFIRMED').length;
         const cancelledBookings = appointments.filter((a) => a.status === 'CANCELLED').length;
         const completedBookings = appointments.filter((a) => a.status === 'COMPLETED').length;
-        // Combine into unified array for the UI table
-        // We'll map receipts to an "appointment-like" structure so the frontend can just render it.
-        // We'll pass the `amount` of the receipt as a special field.
-        const combinedRecords = receipts.map((r) => {
+        // Build the set of appointment IDs already covered by a receipt
+        const receiptAppointmentIds = new Set(receipts.map((r) => { var _a, _b; return (_b = (_a = r.invoice) === null || _a === void 0 ? void 0 : _a.appointment) === null || _b === void 0 ? void 0 : _b.id; }));
+        // Map receipts to unified records (these cover paid/confirmed appointments)
+        const receiptRecords = receipts.map((r) => {
             const apt = r.invoice.appointment;
             return {
                 id: apt.id,
-                isReceipt: true, // flag for the frontend
+                isReceipt: true,
                 receiptId: r.id,
                 reservationNumber: apt.reservationNumber,
-                startTime: apt.startTime, // We could use r.createdAt for the "transaction time" but keeping startTime for sorting/consistency
+                startTime: apt.startTime,
                 transactionTime: r.createdAt,
                 status: apt.status,
                 patient: apt.patient,
                 doctor: apt.doctor,
                 clinic: apt.clinic,
                 services: apt.services,
-                // Override the displayed price/paidAmount:
                 paidAmount: Number(r.amount),
             };
         });
+        // Add cancelled appointments that have no receipt so they still appear in the table
+        const cancelledWithoutReceipt = appointments
+            .filter((a) => a.status === 'CANCELLED' && !receiptAppointmentIds.has(a.id))
+            .map((a) => ({
+            id: a.id,
+            isReceipt: false,
+            receiptId: null,
+            reservationNumber: a.reservationNumber,
+            startTime: a.startTime,
+            transactionTime: null,
+            status: a.status,
+            patient: a.patient,
+            doctor: a.doctor,
+            clinic: a.clinic,
+            services: a.services,
+            paidAmount: 0,
+        }));
+        // Merge and sort by startTime descending
+        const combinedRecords = [...receiptRecords, ...cancelledWithoutReceipt]
+            .sort((a, b) => new Date(b.startTime).getTime() - new Date(a.startTime).getTime());
         return res.status(200).json({
             receptionist: {
                 id: receptionist.id,
@@ -718,3 +763,241 @@ const getDoctorRevenueReport = (req, res) => __awaiter(void 0, void 0, void 0, f
     }
 });
 exports.getDoctorRevenueReport = getDoctorRevenueReport;
+// Doctor Salary Detailed Report — service-level rows per appointment for a doctor
+const getDoctorSalaryReport = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    try {
+        const { doctorId, startDate, endDate } = req.query;
+        if (!doctorId) {
+            return res.status(400).json({ error: 'doctorId is required' });
+        }
+        const doctorIdNum = parseInt(doctorId);
+        if (isNaN(doctorIdNum)) {
+            return res.status(400).json({ error: 'Invalid doctorId' });
+        }
+        const where = {
+            doctorId: doctorIdNum,
+            status: { not: 'CANCELLED' },
+        };
+        if (startDate || endDate) {
+            where.startTime = {};
+            if (startDate) {
+                where.startTime.gte = new Date(startDate);
+            }
+            if (endDate) {
+                const end = new Date(endDate);
+                end.setHours(23, 59, 59, 999);
+                where.startTime.lte = end;
+            }
+        }
+        // 1. Fetch appointments with services and invoice (dental ratio needs it)
+        const appointments = yield prisma_1.prisma.appointment.findMany({
+            where,
+            include: {
+                clinic: true,
+                invoice: true,
+                services: {
+                    include: {
+                        service: true,
+                    },
+                },
+            },
+            orderBy: {
+                startTime: 'asc',
+            },
+        });
+        // 2. Fetch doctor's revenue settings
+        const revenueSettings = yield prisma_1.prisma.doctorServiceSettings.findMany({
+            where: { doctorId: doctorIdNum },
+        });
+        const settingsMap = new Map(revenueSettings.map(s => [s.serviceId, { type: s.revenueType, amount: Number(s.amount) }]));
+        // 3. Fetch doctor info
+        const doctorInfo = yield prisma_1.prisma.doctor.findUnique({
+            where: { id: doctorIdNum },
+            select: { name: true, specialization: true, clinic: { select: { name: true } } },
+        });
+        // 4. Build rows grouped by (date, serviceName) — same service on same day is accumulated
+        //    SUPPLIES are excluded from the doctor salary report entirely.
+        const grouped = new Map();
+        appointments.forEach(apt => {
+            const dateStr = apt.startTime.toISOString().split('T')[0];
+            const clinicName = apt.clinic.name.toLowerCase();
+            const isEmergencyClinic = clinicName.includes('emergency') || clinicName.includes('طوارئ');
+            const isDentalClinic = clinicName.includes('dental') || clinicName.includes('اسنان') || clinicName.includes('أسنان');
+            // Dental: doctor share is proportional to how much of the invoice was paid
+            const dentalRatio = isDentalClinic && apt.invoice && Number(apt.invoice.amount) > 0
+                ? Number(apt.invoice.paidAmount) / Number(apt.invoice.amount)
+                : 1;
+            apt.services.forEach(aptService => {
+                // Skip supply items — they are never included in the salary report
+                if (aptService.service.type === 'SUPPLY') {
+                    return;
+                }
+                const price = Number(aptService.price);
+                const serviceId = aptService.serviceId;
+                const serviceName = aptService.service.name;
+                let dueAmount = 0;
+                const setting = settingsMap.get(serviceId);
+                if (setting) {
+                    if (setting.type === 'FIXED') {
+                        dueAmount = setting.amount;
+                    }
+                    else if (setting.type === 'PERCENTAGE') {
+                        dueAmount = (price * setting.amount) / 100;
+                    }
+                    if (isDentalClinic) {
+                        dueAmount = dueAmount * dentalRatio;
+                    }
+                }
+                // Accumulate into grouped map — same service on the same day merges into one row
+                const key = `${dateStr}::${serviceName}`;
+                const existing = grouped.get(key);
+                if (existing) {
+                    existing.totalAmount = Math.round((existing.totalAmount + price) * 100) / 100;
+                    existing.dueAmount = Math.round((existing.dueAmount + dueAmount) * 100) / 100;
+                    existing.count += 1;
+                }
+                else {
+                    grouped.set(key, {
+                        date: dateStr,
+                        serviceName,
+                        totalAmount: Math.round(price * 100) / 100,
+                        dueAmount: Math.round(dueAmount * 100) / 100,
+                        count: 1,
+                    });
+                }
+            });
+        });
+        // Sort rows by date, then service name within each date
+        const rows = Array.from(grouped.values()).sort((a, b) => {
+            const d = a.date.localeCompare(b.date);
+            return d !== 0 ? d : a.serviceName.localeCompare(b.serviceName);
+        });
+        // 5. Grand totals
+        const grandTotals = rows.reduce((acc, row) => ({
+            totalAmount: Math.round((acc.totalAmount + row.totalAmount) * 100) / 100,
+            dueAmount: Math.round((acc.dueAmount + row.dueAmount) * 100) / 100,
+        }), { totalAmount: 0, dueAmount: 0 });
+        return res.json({
+            doctor: doctorInfo,
+            rows,
+            grandTotals,
+        });
+    }
+    catch (error) {
+        console.error('Error generating doctor salary report:', error);
+        return res.status(500).json({ error: 'Failed to generate doctor salary report' });
+    }
+});
+exports.getDoctorSalaryReport = getDoctorSalaryReport;
+// External Party Settlement Report
+const getExternalPartyReport = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    try {
+        const { externalPartyId, startDate, endDate } = req.query;
+        if (!externalPartyId) {
+            return res.status(400).json({ error: 'externalPartyId is required' });
+        }
+        const partyId = parseInt(externalPartyId);
+        if (isNaN(partyId)) {
+            return res.status(400).json({ error: 'Invalid externalPartyId' });
+        }
+        // Verify the party exists
+        const party = yield prisma_1.prisma.externalParty.findUnique({
+            where: { id: partyId },
+        });
+        if (!party) {
+            return res.status(404).json({ error: 'External party not found' });
+        }
+        // Build appointment filter — only non-cancelled, for patients of this party
+        const where = {
+            status: { not: 'CANCELLED' },
+            patient: {
+                externalPartyId: partyId,
+            },
+        };
+        if (startDate || endDate) {
+            where.startTime = {};
+            if (startDate) {
+                where.startTime.gte = new Date(startDate);
+            }
+            if (endDate) {
+                const end = new Date(endDate);
+                end.setHours(23, 59, 59, 999);
+                where.startTime.lte = end;
+            }
+        }
+        const appointments = yield prisma_1.prisma.appointment.findMany({
+            where,
+            include: {
+                patient: {
+                    select: {
+                        firstName: true,
+                        lastName: true,
+                        mRN: true,
+                    },
+                },
+                doctor: {
+                    select: { name: true },
+                },
+                clinic: {
+                    select: { name: true },
+                },
+                services: {
+                    include: {
+                        service: {
+                            select: { name: true, price: true },
+                        },
+                    },
+                },
+                invoice: {
+                    select: {
+                        amount: true,
+                        paidAmount: true,
+                        status: true,
+                    },
+                },
+            },
+            orderBy: { startTime: 'desc' },
+        });
+        // Build per-row data
+        const records = appointments.map((apt) => {
+            var _a, _b;
+            const totalAmount = apt.services.reduce((s, svc) => s + Number(svc.price), 0);
+            const paidAmount = apt.invoice ? Number(apt.invoice.paidAmount) : 0;
+            const remainingAmount = Math.max(0, totalAmount - paidAmount);
+            return {
+                id: apt.id,
+                reservationNumber: apt.reservationNumber,
+                startTime: apt.startTime,
+                status: apt.status,
+                patient: apt.patient,
+                doctor: apt.doctor,
+                clinic: apt.clinic,
+                totalAmount: Math.round(totalAmount * 100) / 100,
+                paidAmount: Math.round(paidAmount * 100) / 100,
+                remainingAmount: Math.round(remainingAmount * 100) / 100,
+                invoiceStatus: (_b = (_a = apt.invoice) === null || _a === void 0 ? void 0 : _a.status) !== null && _b !== void 0 ? _b : null,
+            };
+        });
+        const grandTotalRemaining = Math.round(records.reduce((s, r) => s + r.remainingAmount, 0) * 100) / 100;
+        const grandTotalBilled = Math.round(records.reduce((s, r) => s + r.totalAmount, 0) * 100) / 100;
+        const grandTotalPaid = Math.round(records.reduce((s, r) => s + r.paidAmount, 0) * 100) / 100;
+        return res.status(200).json({
+            party: {
+                id: party.id,
+                name: party.name,
+                discountRate: Number(party.discountRate),
+            },
+            records,
+            grandTotals: {
+                totalAmount: grandTotalBilled,
+                paidAmount: grandTotalPaid,
+                remainingAmount: grandTotalRemaining,
+            },
+        });
+    }
+    catch (error) {
+        console.error('Get external party report error:', error);
+        return res.status(500).json({ error: 'Internal server error' });
+    }
+});
+exports.getExternalPartyReport = getExternalPartyReport;

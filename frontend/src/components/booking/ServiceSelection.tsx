@@ -107,7 +107,7 @@ export default function ServiceSelection({
                                         </div>
                                         <div className="flex items-center gap-1">
                                             <DollarSign className="h-4 w-4" />
-                                            <span>${Number(service.price).toFixed(2)}</span>
+                                            <span>{Number(service.price).toFixed(2)} جنيه</span>
                                         </div>
                                     </div>
                                 </div>
@@ -138,7 +138,7 @@ export default function ServiceSelection({
                         </div>
                         <div className="text-right">
                             <p className="text-sm text-blue-600">{t('booking.service.total', { defaultValue: 'Total' })}</p>
-                            <p className="text-xl font-bold text-blue-900">${totalPrice.toFixed(2)}</p>
+                            <p className="text-xl font-bold text-blue-900">{totalPrice.toFixed(2)} جنيه</p>
                         </div>
                     </div>
                 </div>

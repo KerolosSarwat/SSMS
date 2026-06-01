@@ -51,7 +51,8 @@ const signup = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
                 id: true,
                 username: true,
                 role: true,
-                createdAt: true
+                createdAt: true,
+                permissions: true
             }
         });
         // Generate JWT token
@@ -76,7 +77,8 @@ const login = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
         const { username, password } = loginSchema.parse(req.body);
         // Find user
         const user = yield prisma_1.prisma.user.findUnique({
-            where: { username }
+            where: { username },
+            include: { permissions: true }
         });
         if (!user) {
             return res.status(401).json({ error: 'Invalid credentials' });
@@ -93,7 +95,8 @@ const login = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
             user: {
                 id: user.id,
                 username: user.username,
-                role: user.role
+                role: user.role,
+                permissions: user.permissions
             },
             token
         });
@@ -111,8 +114,17 @@ const me = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
     if (!req.user) {
         return res.status(401).json({ error: 'Not authenticated' });
     }
+    const user = yield prisma_1.prisma.user.findUnique({
+        where: { id: req.user.id },
+        select: {
+            id: true,
+            username: true,
+            role: true,
+            permissions: true
+        }
+    });
     return res.status(200).json({
-        user: req.user
+        user
     });
 });
 exports.me = me;

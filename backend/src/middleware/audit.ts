@@ -8,7 +8,7 @@ export const auditRequest = (req: Request, res: Response, next: NextFunction) =>
             // Only log if request was authenticated (has user) and successful/client-error
             // (Logging failures is also good, but we need a user ID)
             if (req.user && res.statusCode < 500) {
-                const entity = req.baseUrl.split('/').pop() || 'unknown'; // e.g. 'appointments'
+                const entity = (req.baseUrl || req.originalUrl || '').split('/').pop() || 'unknown'; // e.g. 'appointments'
                 const action = `${req.method} ${entity}`;
 
                 // Try to infer entity ID from response body (if JSON) 

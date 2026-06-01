@@ -12,4 +12,5 @@ router.get('/doctors/:clinicId', booking_controller_1.getDoctorsByClinic);
 router.get('/available-slots', booking_controller_1.getAvailableSlots);
 router.post('/book', booking_controller_1.bookAppointment);
 router.get('/ticket/:id', booking_controller_1.getAppointmentTicket);
+router.get('/clinic-capacity', booking_controller_1.getClinicCapacity);
 exports.default = router;

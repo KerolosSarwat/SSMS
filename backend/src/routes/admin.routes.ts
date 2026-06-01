@@ -12,6 +12,7 @@ import {
     createClinic,
     updateClinic,
     assignRevenue,
+    assignBulkRevenue,
     getRevenueSettings
 } from '../controllers/admin.controller';
 
@@ -24,8 +25,8 @@ router.use(authenticate);
 const READ_ROLES = ['ADMINISTRATOR', 'ACCOUNTANT', 'REVIEWER', 'MANAGER'];
 const ADMIN_ONLY = ['ADMINISTRATOR'];
 
-// Doctors
-router.get('/doctors', checkPermission(READ_ROLES), getAllDoctors);
+// Doctors — GET is open to all authenticated users (Receptionist needs it for HMS admissions)
+router.get('/doctors', getAllDoctors);
 router.post('/doctors', checkPermission(ADMIN_ONLY), createDoctor);
 router.put('/doctors/:id', checkPermission(ADMIN_ONLY), updateDoctor);
 
@@ -36,6 +37,7 @@ router.put('/services/:id', checkPermission(ADMIN_ONLY), updateService);
 
 // Revenue
 router.get('/revenue', checkPermission(READ_ROLES), getRevenueSettings);
+router.post('/revenue/bulk', checkPermission(ADMIN_ONLY), assignBulkRevenue);
 router.post('/revenue', checkPermission(ADMIN_ONLY), assignRevenue);
 
 // Clinics

@@ -206,6 +206,7 @@ const bookAppointmentSchema = z.object({
     patientEmail: z.string().email().optional().or(z.literal('')),
     clinicId: z.number(),
     serviceIds: z.array(z.number()).min(1, 'At least one service is required'),
+    serviceQuantities: z.record(z.string(), z.number().int().min(1)).optional(),
     doctorId: z.number(),
     notes: z.string().optional(),
     externalPartyId: z.number().optional(),
@@ -315,10 +316,14 @@ export const bookAppointment = async (req: Request, res: Response) => {
                     reservationNumber,
                     queueNumber,
                     services: {
-                        create: services.map((service) => ({
-                            serviceId: service.id,
-                            price: service.price,
-                        })),
+                        create: services.map((service) => {
+                            const qty = data.serviceQuantities?.[String(service.id)] ?? 1;
+                            return {
+                                serviceId: service.id,
+                                price: service.price,
+                                quantity: qty,
+                            };
+                        }),
                     },
                 },
                 include: {
@@ -339,7 +344,10 @@ export const bookAppointment = async (req: Request, res: Response) => {
             });
 
             // Calculate total amount (after discount)
-            const totalServiceAmount = services.reduce((sum, s) => sum + Number(s.price), 0);
+            const totalServiceAmount = services.reduce((sum, s) => {
+                const qty = data.serviceQuantities?.[String(s.id)] ?? 1;
+                return sum + Number(s.price) * qty;
+            }, 0);
             let totalAmount = totalServiceAmount;
             if (patient.externalPartyId) {
                 const externalParty = await tx.externalParty.findUnique({ where: { id: patient.externalPartyId } });

@@ -89,3 +89,101 @@ export const deleteUser = async (req: Request, res: Response) => {
         return res.status(500).json({ error: 'Internal server error (perhaps relations prevent deletion)' });
     }
 };
+const updatePermissionsSchema = z.object({
+    permissions: z.array(z.object({
+        component: z.string(),
+        canView: z.boolean(),
+        canAdd: z.boolean(),
+        canEdit: z.boolean(),
+        canDelete: z.boolean()
+    }))
+});
+
+export const getUserPermissions = async (req: Request, res: Response) => {
+    try {
+        const { id } = req.params;
+        const permissions = await prisma.userPermission.findMany({
+            where: { userId: Number(id) }
+        });
+        return res.json(permissions);
+    } catch (error) {
+        console.error('Error fetching user permissions:', error);
+        return res.status(500).json({ error: 'Internal server error' });
+    }
+};
+
+export const updateUserPermissions = async (req: Request, res: Response) => {
+    try {
+        const { id } = req.params;
+        const { permissions } = updatePermissionsSchema.parse(req.body);
+
+        // Update permissions in a transaction
+        await prisma.$transaction(
+            permissions.map(p => prisma.userPermission.upsert({
+                where: {
+                    userId_component: {
+                        userId: Number(id),
+                        component: p.component
+                    }
+                },
+                update: {
+                    canView: p.canView,
+                    canAdd: p.canAdd,
+                    canEdit: p.canEdit,
+                    canDelete: p.canDelete
+                },
+                create: {
+                    userId: Number(id),
+                    component: p.component,
+                    canView: p.canView,
+                    canAdd: p.canAdd,
+                    canEdit: p.canEdit,
+                    canDelete: p.canDelete
+                }
+            }))
+        );
+
+        return res.json({ message: 'Permissions updated successfully' });
+    } catch (error: any) {
+        if (error instanceof z.ZodError) {
+            return res.status(400).json({ error: error.issues[0].message });
+        }
+        console.error('Error updating permissions:', error);
+        return res.status(500).json({ error: 'Internal server error' });
+    }
+};
+
+export const getSystemComponents = async (req: Request, res: Response) => {
+    const components = [
+        'DASHBOARD',
+        'BOOK_APPOINTMENT',
+        'INSTALLMENTS',
+        'APPOINTMENTS',
+        'RESERVATIONS',
+        'HMS_ADMISSION',
+        'HMS_BED_MAP',
+        'HMS_ADMISSIONS_HISTORY',
+        'HMS_SURGERY_PACKAGES',
+        'HMS_INVENTORY',
+        'HMS_ROOMS',
+        'DOCTORS',
+        'CLINICS',
+        'EXTERNAL_PARTIES',
+        'SERVICES',
+        'REVENUE',
+        'HMS_SERVICES',
+        'HMS_SURGERY_ROLES',
+        'SURGERY_FINANCIALS',
+        'HMS_QUICK_PAYMENT',
+        'HMS_SHIFTS',
+        'HMS_REPORTS',
+        'HMS_DOCTOR_REVENUE_REPORT',
+        'HMS_SURGEON_REPORT',
+        'REPORTS',
+        'USERS',
+        'AUDIT_LOGS',
+        'SETTINGS',
+        'MANUAL'
+    ];
+    return res.json(components);
+};
